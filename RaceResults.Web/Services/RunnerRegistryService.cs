@@ -343,6 +343,12 @@ public class RunnerRegistryService : IRunnerRegistryService
         foreach (var entrant in sourceEntrants)
         {
             entrant.RunnerId = targetId;
+            // Sync the per-event snapshot to the surviving runner so past results display the
+            // corrected name/club/gender/age instead of the merged-away duplicate's values.
+            entrant.Name = target.Name;
+            entrant.Club = target.Club;
+            entrant.Gender = target.Gender;
+            entrant.Age = target.Age;
         }
 
         // Volunteers also hold a Restrict FK to Runner (US28); re-point them or the delete below throws.

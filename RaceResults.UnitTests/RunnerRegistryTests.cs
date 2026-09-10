@@ -95,6 +95,40 @@ public class RunnerRegistryTests : IDisposable
     }
 
     [Fact]
+    public async Task MergeRunners_SyncsEntrantSnapshotToTargetDetails()
+    {
+        await UploadEntrants(("1", "Jon Smith", "Club A", "Male"));
+        await StartNewEvent("Event 2", new DateTime(2026, 6, 10));
+        await UploadEntrants(("1", "John Smith", "Club A", "Male")); // near match → separate runner
+
+        var runners = _registry.GetRunners();
+        var source = runners.First(r => r.Runner.Name == "Jon Smith").Runner;
+        var target = runners.First(r => r.Runner.Name == "John Smith").Runner;
+
+        // Correct the surviving runner's details before merging, as a user would when tidying duplicates.
+        await _registry.UpdateRunnerAsync(new EditRunnerInput
+        {
+            Id = target.Id,
+            Name = "John Smithe",
+            Club = "Club Z",
+            Gender = target.Gender,
+            Age = target.Age
+        });
+
+        var result = await _registry.MergeRunnersAsync(source.Id, target.Id);
+
+        Assert.True(result.Success);
+        await using var db = _factory.CreateDbContext();
+        var entrants = await db.Entrants.Where(e => e.RunnerId == target.Id).ToListAsync();
+        Assert.Equal(2, entrants.Count);
+        Assert.All(entrants, e =>
+        {
+            Assert.Equal("John Smithe", e.Name);
+            Assert.Equal("Club Z", e.Club);
+        });
+    }
+
+    [Fact]
     public async Task MergeRunners_ReassignsLinkedVolunteersToTarget()
     {
         await UploadEntrants(("1", "Jon Smith", "Club A", "Male"));
