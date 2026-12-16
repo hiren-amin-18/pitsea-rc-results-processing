@@ -61,7 +61,7 @@ Persistent volunteers with gender, first-aid and club-member flags, an optional 
 ![Volunteer register](../screenshots/10-volunteers.png)
 
 ### Volunteer roles
-The per-event-type role catalogue — default and min/max counts, run-after capacity, and flags for optional, restricted, first-aid, and generic-preference roles.
+The per-event-type role catalogue — default and min/max counts, run-after capacity, the second-duty setting (source / target / overflow), and flags for optional, restricted, first-aid, and generic-preference roles.
 
 ![Volunteer roles](../screenshots/11-volunteer-roles.png)
 

@@ -43,6 +43,7 @@ pitsea-rc-results-processing/
 │   │   ├── RoleCategory.cs, VolunteerInputs.cs       # US28 DTOs / view models
 │   │   ├── VolunteerStatsModels.cs                   # US29 stats DTOs
 │   │   ├── AllocationModels.cs                       # US32 allocator inputs / draft / report; US40 grid row
+│   │   ├── SecondDutyRole.cs                         # US32 per-role second-duty setting (source / target / overflow)
 │   │   └── AllocationCandidateRecord.cs              # US40 per-event allocate-grid memory
 │   ├── Services/                       # Business logic; receive IDbContextFactory<RaceResultsDbContext>
 │   │   ├── IRaceResultsService.cs + RaceResultsService.cs           # File parsing, collation, PDF/CSV

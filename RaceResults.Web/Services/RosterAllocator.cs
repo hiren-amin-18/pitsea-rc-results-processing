@@ -89,24 +89,26 @@ public class RosterAllocator : IRosterAllocator
         // Generic-preference sentinels (e.g. "Marshal (any point)") are never physical slots.
         var genericPrefRoleIds = roles.Where(r => r.IsGenericPreference).Select(r => r.Id).ToHashSet();
 
-        // Optional roles are deferred until after all mandatory minimums are met.
-        var optionalRoles = roles.Where(r => r.IsOptional && !r.IsGenericPreference).ToList();
+        // Second-duty redistribution is driven by each role's SecondDutyRole setting (C2C seeds it): volunteers
+        // in Source roles (Course Setup / OTD / Number Collection) don't run the race, so each one also picks up
+        // a second duty in a Target role (Water Table / Finish Line Funnel / Finish Line Results), or the
+        // Overflow role (Event Close Down) once targets are full. Target and Overflow slots are reserved and
+        // left out of the normal passes.
+        var targetRoles = roles.Where(r => r.SecondDutyRole == SecondDutyRole.Target).ToList();
+        var overflowRole = roles.FirstOrDefault(r => r.SecondDutyRole == SecondDutyRole.Overflow);
+        var secondDutySourceRoleIds = roles
+            .Where(r => r.SecondDutyRole == SecondDutyRole.Source)
+            .Select(r => r.Id)
+            .ToHashSet();
 
-        // C2C only: non-runners at OTD Registration / Number Collection dual-cover the finish line.
-        // Those slots are reserved and excluded from normal passes so dual assignment fills them.
-        var finishLineRoles = raceEvent.EventType == EventType.CrownToCrown
-            ? roles.Where(r => r.Name is "Finish Line Funnel" or "Finish Line Results").ToList()
-            : new List<VolunteerRole>();
-        var finishLineRoleIds = finishLineRoles.Select(r => r.Id).ToHashSet();
-        var otdNcRoleIds = raceEvent.EventType == EventType.CrownToCrown
-            ? roles.Where(r => r.Name is "On The Day Registration" or "Number Collection")
-                   .Select(r => r.Id).ToHashSet()
-            : new HashSet<int>();
+        // Optional roles are deferred until after all mandatory minimums are met. Reserved second-duty roles
+        // (e.g. Event Close Down) are excluded even though some are also marked optional.
+        var optionalRoles = roles.Where(r => r.IsOptional && !r.IsGenericPreference && !r.IsReservedForSecondDuty).ToList();
 
         // Core: mandatory roles that receive volunteers in passes 1–7.
-        // Excludes optional, generic-preference sentinels, and finish-line reserved slots.
+        // Excludes optional, generic-preference sentinels, and the reserved second-duty slots.
         var coreRoles = roles
-            .Where(r => !r.IsOptional && !r.IsGenericPreference && !finishLineRoleIds.Contains(r.Id))
+            .Where(r => !r.IsOptional && !r.IsGenericPreference && !r.IsReservedForSecondDuty)
             .ToList();
 
         // ---------- Slots ----------
@@ -118,9 +120,9 @@ public class RosterAllocator : IRosterAllocator
 
         var candidatesById = candidates.ToDictionary(c => c.VolunteerId);
 
-        void Place(AllocationCandidate cand, VolunteerRole role, AllocationReason reason, bool willRunAfter = false)
+        void AddProposal(AllocationCandidate cand, VolunteerRole role, AllocationReason reason, bool willRunAfter)
         {
-            if (!volunteers.TryGetValue(cand.VolunteerId, out var v)) return;
+            var v = volunteers[cand.VolunteerId];
             draft.Proposals.Add(new ProposedAssignment
             {
                 VolunteerId = v.Id,
@@ -134,21 +136,24 @@ public class RosterAllocator : IRosterAllocator
                 WantsToRunAfter = cand.WantsToRunAfter,
                 WantsNearFinish = cand.WantsNearFinish,
                 CantWalkFar = cand.CantWalkFar,
-                WantsSeated = cand.WantsSeated,
                 WantsRaceHq = cand.WantsRaceHq,
                 AnyRole = cand.AnyRole
             });
             slots[role.Id]--;
             if (willRunAfter) runAfterSlots[role.Id]--;
-            placed.Add(v.Id);
         }
 
-        bool CanAssign(AllocationCandidate cand, VolunteerRole role, bool wantsRunAfter)
+        void Place(AllocationCandidate cand, VolunteerRole role, AllocationReason reason, bool willRunAfter = false)
         {
-            if (slots[role.Id] <= 0) return false;
-            return EligibleIgnoringSlots(cand, role)
-                && (!wantsRunAfter || runAfterSlots[role.Id] > 0);
+            if (!volunteers.ContainsKey(cand.VolunteerId)) return;
+            AddProposal(cand, role, reason, willRunAfter);
+            placed.Add(cand.VolunteerId);
         }
+
+        // "Wants to run after" is a soft preference: it decides WillRunAfter at placement time but never rules a
+        // role out, so a candidate isn't left unplaced when no run-after slot remains.
+        bool CanAssign(AllocationCandidate cand, VolunteerRole role) =>
+            slots[role.Id] > 0 && EligibleIgnoringSlots(cand, role);
 
         bool EligibleIgnoringSlots(AllocationCandidate cand, VolunteerRole role)
         {
@@ -167,7 +172,7 @@ public class RosterAllocator : IRosterAllocator
             var preId = role.PrePlacedVolunteerId!.Value;
             if (!candidatesById.TryGetValue(preId, out var cand)) continue;
             if (placed.Contains(preId)) continue;
-            if (CanAssign(cand, role, wantsRunAfter: false))
+            if (CanAssign(cand, role))
             {
                 Place(cand, role, AllocationReason.PrePlaced);
             }
@@ -180,7 +185,7 @@ public class RosterAllocator : IRosterAllocator
             {
                 var pick = candidates
                     .Where(c => !placed.Contains(c.VolunteerId))
-                    .Where(c => CanAssign(c, role, c.WantsToRunAfter && runAfterSlots[role.Id] > 0))
+                    .Where(c => CanAssign(c, role))
                     .OrderByDescending(c => c.PreferredRoleId == role.Id)
                     .ThenBy(c => MostRecentInRole(c.VolunteerId, role))
                     .FirstOrDefault();
@@ -198,7 +203,7 @@ public class RosterAllocator : IRosterAllocator
                 var pick = candidates
                     .Where(c => !placed.Contains(c.VolunteerId))
                     .Where(c => c.WantsToRunAfter)
-                    .Where(c => CanAssign(c, role, wantsRunAfter: true))
+                    .Where(c => CanAssign(c, role))
                     .OrderBy(c => runAfterCount.TryGetValue(c.VolunteerId, out var s) ? s : 0)
                     .ThenBy(c => volunteers[c.VolunteerId].Name)
                     .FirstOrDefault();
@@ -214,7 +219,7 @@ public class RosterAllocator : IRosterAllocator
         foreach (var cand in candidates.Where(c => !placed.Contains(c.VolunteerId) && c.PreferredRoleId.HasValue))
         {
             var role = coreRoles.FirstOrDefault(r => r.Id == cand.PreferredRoleId);
-            if (role != null && CanAssign(cand, role, cand.WantsToRunAfter))
+            if (role != null && CanAssign(cand, role))
             {
                 var willRunAfter = cand.WantsToRunAfter && runAfterSlots[role.Id] > 0;
                 Place(cand, role, AllocationReason.Preference, willRunAfter);
@@ -227,7 +232,7 @@ public class RosterAllocator : IRosterAllocator
             && c.PreferredRoleId.HasValue && genericPrefRoleIds.Contains(c.PreferredRoleId!.Value)))
         {
             var role = coreRoles
-                .Where(r => r.Name.StartsWith("Marshal Point") && CanAssign(cand, r, cand.WantsToRunAfter))
+                .Where(r => r.Name.StartsWith("Marshal Point") && CanAssign(cand, r))
                 .OrderBy(r => MostRecentInRole(cand.VolunteerId, r))
                 .FirstOrDefault();
             if (role != null)
@@ -242,8 +247,8 @@ public class RosterAllocator : IRosterAllocator
         {
             var primary = new[] { "Marshal Point 1", "Marshal Point 2" };
             var fallback = new[] { "Marshal Point 6" };
-            var role = coreRoles.FirstOrDefault(r => primary.Contains(r.Name) && CanAssign(cand, r, cand.WantsToRunAfter))
-                    ?? coreRoles.FirstOrDefault(r => fallback.Contains(r.Name) && CanAssign(cand, r, cand.WantsToRunAfter));
+            var role = coreRoles.FirstOrDefault(r => primary.Contains(r.Name) && CanAssign(cand, r))
+                    ?? coreRoles.FirstOrDefault(r => fallback.Contains(r.Name) && CanAssign(cand, r));
             if (role != null)
             {
                 var willRunAfter = cand.WantsToRunAfter && runAfterSlots[role.Id] > 0;
@@ -251,23 +256,11 @@ public class RosterAllocator : IRosterAllocator
             }
         }
 
-        // 4c. Seated → Number Collection / On The Day Registration.
-        foreach (var cand in candidates.Where(c => !placed.Contains(c.VolunteerId) && c.WantsSeated))
-        {
-            var seatedRoles = new[] { "Number Collection", "On The Day Registration" };
-            var role = coreRoles.FirstOrDefault(r => seatedRoles.Contains(r.Name) && CanAssign(cand, r, cand.WantsToRunAfter));
-            if (role != null)
-            {
-                var willRunAfter = cand.WantsToRunAfter && runAfterSlots[role.Id] > 0;
-                Place(cand, role, AllocationReason.Preference, willRunAfter);
-            }
-        }
-
-        // 4d. Near finish → any Finish Area core role (finish-line roles are reserved for dual assignment).
+        // 4c. Near finish → any Finish Area core role (second-duty roles are reserved for redistribution).
         foreach (var cand in candidates.Where(c => !placed.Contains(c.VolunteerId) && c.WantsNearFinish))
         {
             var role = coreRoles.Where(r => r.Category == RoleCategory.FinishArea)
-                .FirstOrDefault(r => CanAssign(cand, r, cand.WantsToRunAfter));
+                .FirstOrDefault(r => CanAssign(cand, r));
             if (role != null)
             {
                 var willRunAfter = cand.WantsToRunAfter && runAfterSlots[role.Id] > 0;
@@ -275,11 +268,11 @@ public class RosterAllocator : IRosterAllocator
             }
         }
 
-        // 4e. Race HQ (Bluebell) → any Race HQ role.
+        // 4d. Race HQ (Bluebell) → any Race HQ role.
         foreach (var cand in candidates.Where(c => !placed.Contains(c.VolunteerId) && c.WantsRaceHq))
         {
             var role = coreRoles.Where(r => r.Category == RoleCategory.RaceHq)
-                .FirstOrDefault(r => CanAssign(cand, r, cand.WantsToRunAfter));
+                .FirstOrDefault(r => CanAssign(cand, r));
             if (role != null)
             {
                 var willRunAfter = cand.WantsToRunAfter && runAfterSlots[role.Id] > 0;
@@ -295,7 +288,7 @@ public class RosterAllocator : IRosterAllocator
 
         foreach (var cand in seasonRotation)
         {
-            var openRoles = coreRoles.Where(r => slots[r.Id] > 0 && CanAssign(cand, r, cand.WantsToRunAfter)).ToList();
+            var openRoles = coreRoles.Where(r => slots[r.Id] > 0 && CanAssign(cand, r)).ToList();
             if (openRoles.Count == 0) continue;
             var ordered = openRoles
                 .OrderBy(r => MostRecentInRole(cand.VolunteerId, r))
@@ -333,7 +326,7 @@ public class RosterAllocator : IRosterAllocator
             var droppedAltRole = coreRoles
                 .Where(r => r.Id != marshalRole.Id
                             && slots[r.Id] > 0
-                            && CanAssign(droppedCand, r, droppedCand.WantsToRunAfter))
+                            && CanAssign(droppedCand, r))
                 .OrderBy(r => MostRecentInRole(droppedCand.VolunteerId, r))
                 .ThenBy(r => r.Category).ThenBy(r => r.SortOrder)
                 .FirstOrDefault();
@@ -355,7 +348,7 @@ public class RosterAllocator : IRosterAllocator
         // ---------- 7. Fill core remainder (AnyRole + anyone left) ----------
         foreach (var cand in candidates.Where(c => !placed.Contains(c.VolunteerId)))
         {
-            var openRoles = coreRoles.Where(r => slots[r.Id] > 0 && CanAssign(cand, r, cand.WantsToRunAfter)).ToList();
+            var openRoles = coreRoles.Where(r => slots[r.Id] > 0 && CanAssign(cand, r)).ToList();
             if (openRoles.Count == 0) continue;
             var role = openRoles
                 .OrderBy(r => MostRecentInRole(cand.VolunteerId, r))
@@ -364,66 +357,91 @@ public class RosterAllocator : IRosterAllocator
             Place(cand, role, AllocationReason.Fill, willRunAfter);
         }
 
-        // ---------- 7b. Finish line dual assignment (C2C only) ----------
-        // Non-runners already placed at OTD Registration or Number Collection are additionally assigned
-        // to cover Finish Line Funnel / Finish Line Results (minimum 3 across both roles).
-        // These volunteers keep their primary OTD/NC assignment; this only adds a second entry.
-        if (finishLineRoles.Count > 0)
+        // ---------- 7b. Second-duty redistribution ----------
+        // Everyone placed in a Source role (C2C: Course Setup, On The Day Registration, Number Collection) no
+        // longer runs the race, so each of them is additionally assigned a second duty in a Target role (Water
+        // Table / Finish Line Funnel / Finish Line Results), picking whichever they've done least recently this
+        // season (fairness rotation, same tie-break as the season Mix-up pass). The Overflow role (Event Close
+        // Down) only takes the leftovers once the targets are full; whoever did it most recently chooses first,
+        // so the overflow rotates too. These volunteers keep their primary assignment; this only adds a second.
+        if (secondDutySourceRoleIds.Count > 0 && (targetRoles.Count > 0 || overflowRole is not null))
         {
-            var otdNcNonRunners = draft.Proposals
-                .Where(p => otdNcRoleIds.Contains(p.VolunteerRoleId) && !p.WillRunAfter)
+            var secondDutyCandidates = draft.Proposals
+                .Where(p => secondDutySourceRoleIds.Contains(p.VolunteerRoleId))
+                .Select(p => candidatesById[p.VolunteerId])
+                .OrderByDescending(c => overflowRole is null ? DateTime.MinValue : MostRecentInRole(c.VolunteerId, overflowRole))
+                .ThenBy(c => volunteers[c.VolunteerId].Name)
                 .ToList();
 
-            int dualAssigned = 0;
-            foreach (var flRole in finishLineRoles)
+            int withoutSecondDuty = 0;
+            foreach (var cand in secondDutyCandidates)
             {
-                var picks = otdNcNonRunners.Take(slots[flRole.Id]).ToList();
-                foreach (var pick in picks)
+                var role = targetRoles
+                    .Where(r => CanAssign(cand, r))
+                    .OrderBy(r => MostRecentInRole(cand.VolunteerId, r))
+                    .ThenBy(r => r.SortOrder)
+                    .FirstOrDefault();
+                if (role is null && overflowRole is not null && CanAssign(cand, overflowRole))
                 {
-                    if (!candidatesById.TryGetValue(pick.VolunteerId, out var cand)) continue;
-                    draft.Proposals.Add(new ProposedAssignment
-                    {
-                        VolunteerId = pick.VolunteerId,
-                        VolunteerName = pick.VolunteerName,
-                        VolunteerRoleId = flRole.Id,
-                        RoleName = flRole.Name,
-                        Category = flRole.Category,
-                        WillRunAfter = false,
-                        Reason = AllocationReason.FinishLine,
-                        PreferredRoleId = cand.PreferredRoleId,
-                        WantsToRunAfter = cand.WantsToRunAfter,
-                        WantsNearFinish = cand.WantsNearFinish,
-                        CantWalkFar = cand.CantWalkFar,
-                        WantsSeated = cand.WantsSeated,
-                        WantsRaceHq = cand.WantsRaceHq,
-                        AnyRole = cand.AnyRole
-                    });
-                    slots[flRole.Id]--;
-                    dualAssigned++;
+                    role = overflowRole;
                 }
-                otdNcNonRunners = otdNcNonRunners.Skip(picks.Count).ToList();
+                if (role is null)
+                {
+                    withoutSecondDuty++;
+                    continue;
+                }
+                AddProposal(cand, role, AllocationReason.SecondDuty, willRunAfter: false);
             }
 
-            int flMinTotal = finishLineRoles.Sum(r => r.MinCount);
-            if (dualAssigned < flMinTotal)
+            if (withoutSecondDuty > 0)
             {
                 draft.Report.Notes.Add(
-                    $"Finish line dual assignment: only {dualAssigned}/{flMinTotal} minimum finish-line slots covered " +
-                    "from OTD Registration/Number Collection non-runners. Consider moving a non-runner into OTD/NC.");
+                    $"Second-duty redistribution: {withoutSecondDuty} volunteer(s) got no second duty " +
+                    "because every second-duty slot is full.");
             }
         }
 
+        // ---------- 7c. Top up second-duty targets ----------
+        // If there weren't enough source-role volunteers to bring a target role (e.g. Water Table) up to its
+        // minimum, spare unplaced volunteers top it up before any optional role is opened. For them it's
+        // their only duty, so it's a normal placement, not a second duty.
+        foreach (var role in targetRoles.OrderBy(r => r.Category).ThenBy(r => r.SortOrder))
+        {
+            while (role.DefaultCount - slots[role.Id] < role.MinCount && slots[role.Id] > 0)
+            {
+                var pick = candidates
+                    .Where(c => !placed.Contains(c.VolunteerId))
+                    .Where(c => CanAssign(c, role))
+                    .OrderBy(c => MostRecentInRole(c.VolunteerId, role))
+                    .ThenBy(c => volunteers[c.VolunteerId].Name)
+                    .FirstOrDefault();
+                if (pick == null) break;
+                var willRunAfter = pick.WantsToRunAfter && runAfterSlots[role.Id] > 0;
+                Place(pick, role, AllocationReason.Fill, willRunAfter);
+            }
+        }
+        var shortTargets = targetRoles
+            .Where(r => r.DefaultCount - slots[r.Id] < r.MinCount)
+            .Select(r => r.Name)
+            .ToList();
+        if (shortTargets.Count > 0)
+        {
+            draft.Report.Notes.Add(
+                $"Second-duty redistribution: {string.Join(", ", shortTargets)} below minimum — not enough " +
+                "volunteers to cover them. Assign extra people by hand.");
+        }
+
         // ---------- 8. Optional roles (deferred until all mandatory minimums are met) ----------
-        bool mandatoryMet = coreRoles.All(r => (r.DefaultCount - slots[r.Id]) >= r.MinCount);
+        bool mandatoryMet = coreRoles.Concat(targetRoles).All(r => (r.DefaultCount - slots[r.Id]) >= r.MinCount);
         if (mandatoryMet && optionalRoles.Count > 0)
         {
             foreach (var cand in candidates.Where(c => !placed.Contains(c.VolunteerId)))
             {
                 // Honour an explicit preference for an optional role if available.
                 var prefOpt = optionalRoles.FirstOrDefault(r => r.Id == cand.PreferredRoleId
-                    && CanAssign(cand, r, cand.WantsToRunAfter));
+                    && CanAssign(cand, r));
                 var role = prefOpt
-                    ?? optionalRoles.FirstOrDefault(r => slots[r.Id] > 0 && CanAssign(cand, r, cand.WantsToRunAfter));
+                    ?? optionalRoles.FirstOrDefault(r => slots[r.Id] > 0 && CanAssign(cand, r));
                 if (role == null) continue;
                 var willRunAfter = cand.WantsToRunAfter && runAfterSlots[role.Id] > 0;
                 Place(cand, role, AllocationReason.Fill, willRunAfter);

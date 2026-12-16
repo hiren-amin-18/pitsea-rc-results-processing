@@ -54,7 +54,9 @@ public class VolunteerRosterService : IVolunteerRosterService
                 .ToList();
         }
 
+        // Second duties sit alongside a primary role by design, so they don't make anyone double-booked.
         var doubleBooked = assignments
+            .Where(a => !a.IsSecondDuty)
             .GroupBy(a => a.VolunteerId)
             .Where(g => g.Count() > 1)
             .Select(g => g.Key)
@@ -70,7 +72,8 @@ public class VolunteerRosterService : IVolunteerRosterService
         {
             Event = raceEvent,
             ByCategory = byCategory,
-            TotalAssigned = assignments.Count(a => !a.IsNoShow),
+            TotalAssigned = assignments.Count(a => !a.IsNoShow && !a.IsSecondDuty),
+            SecondDutyCount = assignments.Count(a => !a.IsNoShow && a.IsSecondDuty),
             DistinctVolunteers = assignments.Where(a => !a.IsNoShow).Select(a => a.VolunteerId).Distinct().Count(),
             DoubleBookedVolunteerIds = doubleBooked,
             CopyableEvents = copyable,
@@ -106,17 +109,18 @@ public class VolunteerRosterService : IVolunteerRosterService
             VolunteerId = input.VolunteerId,
             VolunteerRoleId = input.VolunteerRoleId,
             WillRunAfter = input.WillRunAfter,
+            IsSecondDuty = validation.IsSecondDuty,
             Note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim(),
             PreferredRoleId = input.PreferredRoleId,
             WantsToRunAfter = input.WantsToRunAfter,
             WantsNearFinish = input.WantsNearFinish,
             CantWalkFar = input.CantWalkFar,
-            WantsSeated = input.WantsSeated,
             WantsRaceHq = input.WantsRaceHq,
             AnyRole = input.AnyRole
         };
         db.VolunteerAssignments.Add(assignment);
         await db.SaveChangesAsync();
+        await SecondDutyReconciler.ReconcileAsync(db, assignment.EventId, new[] { assignment.VolunteerId });
 
         var result = OperationResult.Ok(autoFillMessage ?? "Assignment added.");
         foreach (var warning in validation.Warnings) result.Warnings.Add(warning);
@@ -237,9 +241,11 @@ public class VolunteerRosterService : IVolunteerRosterService
 
         assignment.VolunteerRoleId = input.VolunteerRoleId;
         assignment.WillRunAfter = input.WillRunAfter;
+        assignment.IsSecondDuty = validation.IsSecondDuty;
         assignment.Note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
         // Per-event preferences are deliberately untouched (US36 AC4).
         await db.SaveChangesAsync();
+        await SecondDutyReconciler.ReconcileAsync(db, assignment.EventId, new[] { assignment.VolunteerId });
 
         var result = OperationResult.Ok(autoFillMessage ?? "Assignment updated.");
         foreach (var warning in validation.Warnings) result.Warnings.Add(warning);
@@ -254,6 +260,8 @@ public class VolunteerRosterService : IVolunteerRosterService
         if (assignment is null) return OperationResult.Fail(new[] { "Assignment not found." });
         db.VolunteerAssignments.Remove(assignment);
         await db.SaveChangesAsync();
+        // Removing a primary role (e.g. Course Setup) turns its second duty back into an ordinary assignment.
+        await SecondDutyReconciler.ReconcileAsync(db, assignment.EventId, new[] { assignment.VolunteerId });
         return OperationResult.Ok("Assignment removed.");
     }
 
@@ -266,6 +274,8 @@ public class VolunteerRosterService : IVolunteerRosterService
         if (assignment is null) return OperationResult.Fail(new[] { "Assignment not found." });
         assignment.IsNoShow = isNoShow;
         await db.SaveChangesAsync();
+        // A no-show on the primary role means any second duty becomes their only duty, and vice versa.
+        await SecondDutyReconciler.ReconcileAsync(db, assignment.EventId, new[] { assignment.VolunteerId });
         var name = assignment.Volunteer?.Name ?? "Volunteer";
         return OperationResult.Ok(isNoShow
             ? $"{name} marked as a no-show — excluded from stats and ballot entries."
@@ -344,19 +354,23 @@ public class VolunteerRosterService : IVolunteerRosterService
                 EventId = target.Id,
                 VolunteerId = src.VolunteerId,
                 VolunteerRoleId = src.VolunteerRoleId,
-                WillRunAfter = src.WillRunAfter,
+                // Run-after only carries over where the role still allows it (e.g. C2C Course Setup/OTD/NC no longer do).
+                WillRunAfter = src.WillRunAfter && src.VolunteerRole.RunAfterCapacity > 0,
+                IsSecondDuty = src.IsSecondDuty,
                 Note = src.Note
                 // Preferences are NOT carried — they are per-event sentiments.
             });
             result.CopiedCount++;
         }
         await db.SaveChangesAsync();
+        // A copied second duty whose primary role was skipped mustn't stay flagged.
+        await SecondDutyReconciler.ReconcileAsync(db, target.Id, sourceAssignments.Select(a => a.VolunteerId));
         _logger.LogInformation("Copied {Count} assignment(s) from event {SourceId} to event {TargetId}; skipped {Skipped}.",
             result.CopiedCount, source.Id, target.Id, result.SkippedItems.Count);
         return result;
     }
 
-    private record ValidationOutcome(List<string> Errors, List<string> Warnings);
+    private record ValidationOutcome(List<string> Errors, List<string> Warnings, bool IsSecondDuty);
 
     private async Task<ValidationOutcome> ValidateAssignmentAsync(RaceResultsDbContext db, VolunteerAssignmentInput input, int? existingId)
     {
@@ -364,14 +378,14 @@ public class VolunteerRosterService : IVolunteerRosterService
         var warnings = new List<string>();
 
         var raceEvent = await db.Events.FirstOrDefaultAsync(e => e.Id == input.EventId);
-        if (raceEvent is null) { errors.Add("Event not found."); return new ValidationOutcome(errors, warnings); }
+        if (raceEvent is null) { errors.Add("Event not found."); return new ValidationOutcome(errors, warnings, false); }
 
         var volunteer = await db.Volunteers.FirstOrDefaultAsync(v => v.Id == input.VolunteerId);
-        if (volunteer is null) { errors.Add("Volunteer not found."); return new ValidationOutcome(errors, warnings); }
+        if (volunteer is null) { errors.Add("Volunteer not found."); return new ValidationOutcome(errors, warnings, false); }
         if (!volunteer.IsActive) errors.Add($"Volunteer '{volunteer.Name}' is deactivated.");
 
         var role = await db.VolunteerRoles.FirstOrDefaultAsync(r => r.Id == input.VolunteerRoleId);
-        if (role is null) { errors.Add("Role not found."); return new ValidationOutcome(errors, warnings); }
+        if (role is null) { errors.Add("Role not found."); return new ValidationOutcome(errors, warnings, false); }
         if (!role.IsActive) errors.Add($"Role '{role.Name}' is retired.");
         if (role.EventType != raceEvent.EventType) errors.Add($"Role '{role.Name}' does not apply to this event type.");
 
@@ -403,16 +417,38 @@ public class VolunteerRosterService : IVolunteerRosterService
                 errors.Add($"'{role.Name}' has run-after capacity {role.RunAfterCapacity} (would be exceeded).");
         }
 
-        // Double-booking warning (not an error).
-        var alreadyAssigned = await db.VolunteerAssignments
+        // A reserved second-duty role (Water Table / Finish Line / Event Close Down) alongside a source-role
+        // assignment (Course Setup / OTD / NC) at the same event is a second duty, not a double-booking.
+        var otherAssignments = await db.VolunteerAssignments
             .Where(a => a.EventId == input.EventId && a.VolunteerId == volunteer.Id && (existingId == null || a.Id != existingId.Value))
-            .Select(a => a.VolunteerRole!.Name)
+            .Select(a => new { a.Id, RoleName = a.VolunteerRole!.Name, RoleTier = a.VolunteerRole!.SecondDutyRole, a.IsSecondDuty, a.IsNoShow })
             .ToListAsync();
-        if (alreadyAssigned.Count > 0)
+        bool IsReserved(SecondDutyRole tier) => tier is SecondDutyRole.Target or SecondDutyRole.Overflow;
+        // A no-show source role doesn't count: they weren't there to do it (same rule as SecondDutyReconciler).
+        var otherHasSource = otherAssignments.Any(a => a.RoleTier == SecondDutyRole.Source && !a.IsNoShow);
+
+        // Only one second duty per volunteer per event; a further reserved-role row is an ordinary double-booking.
+        var isSecondDuty = role.IsReservedForSecondDuty
+            && otherHasSource
+            && !otherAssignments.Any(a => a.IsSecondDuty);
+
+        // Adding the source role itself (e.g. Course Setup after Water Table) turns one existing reserved-role row
+        // into the second duty, so that row isn't a double-booking either.
+        var becomesSecondDutyId = role.SecondDutyRole == SecondDutyRole.Source && !otherHasSource
+            ? otherAssignments.Where(a => IsReserved(a.RoleTier))
+                .OrderByDescending(a => a.IsSecondDuty).ThenBy(a => a.Id)
+                .Select(a => (int?)a.Id).FirstOrDefault()
+            : null;
+
+        // Double-booking warning (not an error).
+        var clashes = isSecondDuty
+            ? new List<string>()
+            : otherAssignments.Where(a => a.Id != becomesSecondDutyId).Select(a => a.RoleName).ToList();
+        if (clashes.Count > 0)
         {
-            warnings.Add($"'{volunteer.Name}' is also assigned to: {string.Join(", ", alreadyAssigned)} at this event.");
+            warnings.Add($"'{volunteer.Name}' is also assigned to: {string.Join(", ", clashes)} at this event.");
         }
 
-        return new ValidationOutcome(errors, warnings);
+        return new ValidationOutcome(errors, warnings, isSecondDuty);
     }
 }

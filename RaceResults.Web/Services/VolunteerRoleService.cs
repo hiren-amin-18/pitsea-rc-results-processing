@@ -58,6 +58,7 @@ public class VolunteerRoleService : IVolunteerRoleService
             IsOptional = role.IsOptional,
             IsGenericPreference = role.IsGenericPreference,
             RunAfterCapacity = role.RunAfterCapacity,
+            SecondDutyRole = role.SecondDutyRole,
             RequiresFirstAid = role.RequiresFirstAid,
             HasEligibilityRestriction = role.HasEligibilityRestriction,
             PrePlacedVolunteerId = role.PrePlacedVolunteerId,
@@ -87,6 +88,8 @@ public class VolunteerRoleService : IVolunteerRoleService
         {
             return OperationResult.Fail(new[] { $"A role named '{input.Name.Trim()}' already exists for this event type." });
         }
+        if (await OverflowTakenAsync(db, input.EventType, input.SecondDutyRole, excludeRoleId: null) is { } clash1)
+            return OperationResult.Fail(new[] { clash1 });
 
         var role = new VolunteerRole
         {
@@ -99,6 +102,7 @@ public class VolunteerRoleService : IVolunteerRoleService
             IsOptional = input.IsOptional,
             IsGenericPreference = input.IsGenericPreference,
             RunAfterCapacity = input.RunAfterCapacity,
+            SecondDutyRole = input.SecondDutyRole,
             RequiresFirstAid = input.RequiresFirstAid,
             HasEligibilityRestriction = input.HasEligibilityRestriction,
             PrePlacedVolunteerId = input.PrePlacedVolunteerId,
@@ -122,6 +126,8 @@ public class VolunteerRoleService : IVolunteerRoleService
         await using var db = _dbContextFactory.CreateDbContext();
         var role = await db.VolunteerRoles.FirstOrDefaultAsync(r => r.Id == input.Id);
         if (role is null) return OperationResult.Fail(new[] { "Role not found." });
+        if (await OverflowTakenAsync(db, role.EventType, input.SecondDutyRole, excludeRoleId: role.Id) is { } clash2)
+            return OperationResult.Fail(new[] { clash2 });
 
         role.Name = input.Name.Trim();
         role.Category = input.Category;
@@ -131,6 +137,7 @@ public class VolunteerRoleService : IVolunteerRoleService
         role.IsOptional = input.IsOptional;
         role.IsGenericPreference = input.IsGenericPreference;
         role.RunAfterCapacity = input.RunAfterCapacity;
+        role.SecondDutyRole = input.SecondDutyRole;
         role.RequiresFirstAid = input.RequiresFirstAid;
         role.HasEligibilityRestriction = input.HasEligibilityRestriction;
         role.PrePlacedVolunteerId = input.PrePlacedVolunteerId;
@@ -154,6 +161,19 @@ public class VolunteerRoleService : IVolunteerRoleService
         return OperationResult.Ok($"Role '{role.Name}' {(isActive ? "reactivated" : "retired")}.");
     }
 
+    /// <summary>The allocator only uses one overflow role per event type, so a second one is refused.</summary>
+    private static async Task<string?> OverflowTakenAsync(RaceResultsDbContext db, EventType eventType, SecondDutyRole tier, int? excludeRoleId)
+    {
+        if (tier != SecondDutyRole.Overflow) return null;
+        var existing = await db.VolunteerRoles
+            .Where(r => r.EventType == eventType && r.SecondDutyRole == SecondDutyRole.Overflow && (excludeRoleId == null || r.Id != excludeRoleId))
+            .Select(r => r.Name)
+            .FirstOrDefaultAsync();
+        return existing is null
+            ? null
+            : $"'{existing}' is already the overflow role for this event type — set it back to None first.";
+    }
+
     private static List<string> Validate(VolunteerRoleInput input)
     {
         var errors = new List<string>();
@@ -164,6 +184,8 @@ public class VolunteerRoleService : IVolunteerRoleService
             errors.Add("Default count must lie within [Min, Max].");
         if (input.RunAfterCapacity > input.MaxCount)
             errors.Add("Run-after capacity cannot exceed max count.");
+        if (input.SecondDutyRole == SecondDutyRole.Source && input.RunAfterCapacity > 0)
+            errors.Add("A second-duty source role can't have run-after capacity — its volunteers take a second duty instead of running.");
         return errors;
     }
 

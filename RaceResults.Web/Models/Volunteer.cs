@@ -35,7 +35,6 @@ public class Volunteer
     public bool DefaultWantsToRunAfter { get; set; }
     public bool DefaultWantsNearFinish { get; set; }
     public bool DefaultCantWalkFar { get; set; }
-    public bool DefaultWantsSeated { get; set; }
     public bool DefaultWantsRaceHq { get; set; }
     public bool DefaultAnyRole { get; set; }
 }

@@ -38,6 +38,14 @@ else if (Model.RosterAlreadyHasAssignments)
     </div>
 }
 
+@if (Model.Warnings.Count > 0)
+{
+    <div class="alert alert-warning small">
+        <strong>Adjusted on import:</strong>
+        <ul class="mb-0">@foreach (var w in Model.Warnings) { <li>@w</li> }</ul>
+    </div>
+}
+
 <form method="post" asp-action="ImportCommit" asp-route-eventId="@Model.EventId">
     @Html.AntiForgeryToken()
     <input type="hidden" name="EventId" value="@Model.EventId" />
@@ -95,7 +103,7 @@ else if (Model.RosterAlreadyHasAssignments)
                 @foreach (var a in Model.Assignments.OrderBy(a => a.RoleName).ThenBy(a => a.VolunteerDisplayName))
                 {
                     <tr>
-                        <td>@a.RoleName</td>
+                        <td>@a.RoleName @if (a.IsSecondDuty) { <span class="badge bg-info text-dark ms-1">Second duty</span> }</td>
                         <td>@a.VolunteerDisplayName</td>
                         <td>@(a.WillRunAfter ? "Yes" : "")</td>
                         <td>@a.Note</td>

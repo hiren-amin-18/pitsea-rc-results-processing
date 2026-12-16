@@ -41,3 +41,4 @@ rostered, and they didn't come.
 
 - Builds on [[US28-volunteer-roster]]; corrects [[US29-volunteer-stats]] and feeds honest history
   to [[US32-roster-auto-allocation]].
+- **Revision (US32, 2026):** a no-show on a C2C Course Setup / On The Day Registration / Number Collection role means that volunteer's Water Table / Finish Line / Event Close Down second duty becomes their only duty (it counts in stats again); clearing the no-show makes it a second duty again.

@@ -105,6 +105,14 @@ public class VolunteerRosterImportService : IVolunteerRosterImportService
 
             var displayName = CollapseWhitespace(row.VolunteerName);
             if (string.IsNullOrWhiteSpace(displayName)) continue;
+
+            // Older sheets mark "(to run)" on roles that no longer allow it (C2C Course Setup/OTD/NC), so drop it.
+            var willRunAfter = row.WillRunAfter;
+            if (willRunAfter && role.RunAfterCapacity == 0)
+            {
+                willRunAfter = false;
+                preview.Warnings.Add($"{displayName} @ {role.Name}: \"(to run)\" ignored — this role no longer allows running after.");
+            }
             var nameKey = NormalizeName(displayName);
 
             if (existingVolunteers.TryGetValue(nameKey, out var existing))
@@ -125,9 +133,25 @@ public class VolunteerRosterImportService : IVolunteerRosterImportService
                 VolunteerDisplayName = displayName,
                 RoleId = role.Id,
                 RoleName = role.Name,
-                WillRunAfter = row.WillRunAfter,
+                WillRunAfter = willRunAfter,
                 Note = note
             });
+        }
+
+        // Someone listed under a source role (e.g. Course Setup) and also under a reserved second-duty role
+        // (e.g. Water Table) is doing a second duty, not double-booked.
+        var roleById = roles.ToDictionary(r => r.Id);
+        var sourceVolunteerKeys = preview.Assignments
+            .Where(a => roleById[a.RoleId].SecondDutyRole == SecondDutyRole.Source)
+            .Select(a => a.VolunteerNameKey)
+            .ToHashSet(StringComparer.Ordinal);
+        // Only their first reserved-role row is the second duty; any further one is an ordinary double-booking.
+        var secondDutyTaken = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var a in preview.Assignments)
+        {
+            a.IsSecondDuty = roleById[a.RoleId].IsReservedForSecondDuty
+                && sourceVolunteerKeys.Contains(a.VolunteerNameKey)
+                && secondDutyTaken.Add(a.VolunteerNameKey);
         }
 
         preview.NewVolunteers = newByKey.Values.OrderBy(v => v.Name).ToList();
@@ -197,11 +221,13 @@ public class VolunteerRosterImportService : IVolunteerRosterImportService
                 VolunteerId = volunteerId,
                 VolunteerRoleId = a.RoleId,
                 WillRunAfter = a.WillRunAfter,
+                IsSecondDuty = a.IsSecondDuty,
                 Note = string.IsNullOrWhiteSpace(a.Note) ? null : a.Note
             });
             assignmentCount++;
         }
         await db.SaveChangesAsync();
+        await SecondDutyReconciler.ReconcileAsync(db, input.EventId, idByKey.Values);
 
         _logger.LogInformation(
             "US35 import: event {EventId} got {Created} new volunteer(s), {Reused} reused, {Assignments} assignment(s).",

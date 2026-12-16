@@ -53,3 +53,4 @@ For a selected year, across **all events of all event types** (C2C, Bluebell 5, 
 - Membership is renewed yearly each April, so a **single current member flag** on the volunteer is sufficient — there is no need to track membership status as at each event date.
 - The combined run+volunteer stat additionally benefits from [[US15-runner-registry]] linkage.
 - Natural companion to [[US24-season-statistics]] — a club "season review" could eventually combine both pages.
+- **Revision (US32, 2026):** a volunteering instance is **one per volunteer per event**, however many roles they did. A C2C second duty (Course Setup/OTD/NC volunteer also covering Water Table/Finish Line/Event Close Down) isn't counted as an extra assignment or instance, though the role still appears in their roles performed.

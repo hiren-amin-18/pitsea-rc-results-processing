@@ -37,7 +37,7 @@ public class VolunteerRosterExportService : IVolunteerRosterExportService
                             t.Span($" — Start {start:hh\\:mm}").FontSize(11);
                     });
                     col.Item().Text(
-                        $"{roster.TotalAssigned} assignment(s) across {roster.DistinctVolunteers} volunteer(s)")
+                        roster.AssignmentSummary)
                         .FontSize(9).Italic().FontColor(Colors.Grey.Darken1);
                 });
 
@@ -89,6 +89,7 @@ public class VolunteerRosterExportService : IVolunteerRosterExportService
                                             t.Span(a.Volunteer.Name);
                                         }
                                         if (a.Assignment.WillRunAfter) t.Span(" (running after)").FontColor(Colors.Blue.Darken1);
+                                        if (a.Assignment.IsSecondDuty) t.Span(" (second duty)").FontColor(Colors.Teal.Darken2);
                                         if (!a.Volunteer.IsClubMember) t.Span(" *").FontColor(Colors.Grey.Darken1);
                                         first = false;
                                     }
@@ -100,7 +101,9 @@ public class VolunteerRosterExportService : IVolunteerRosterExportService
                         });
                     }
 
-                    column.Item().PaddingTop(6).Text("* non-member").FontSize(8).FontColor(Colors.Grey.Darken1);
+                    column.Item().PaddingTop(6).Text(roster.SecondDutyCount > 0
+                        ? "* non-member   (second duty) = also doing Course Setup / On The Day Registration / Number Collection"
+                        : "* non-member").FontSize(8).FontColor(Colors.Grey.Darken1);
                 });
 
                 page.Footer().AlignRight().Text(t =>
@@ -129,10 +132,10 @@ public class VolunteerRosterExportService : IVolunteerRosterExportService
 
         sheet.Cell(2, 1).Value = $"Volunteer Roster — {roster.Event.EventDate:dd MMM yyyy}"
             + (roster.Event.StartTime is { } s ? $" — Start {s:hh\\:mm}" : "");
-        sheet.Cell(3, 1).Value = $"{roster.TotalAssigned} assignment(s) across {roster.DistinctVolunteers} volunteer(s)";
+        sheet.Cell(3, 1).Value = roster.AssignmentSummary;
 
         var headerRow = 5;
-        var headers = new[] { "Category", "Role", "#", "Volunteer", "Member?", "First Aid?", "Running After?", "No Show?", "Note" };
+        var headers = new[] { "Category", "Role", "#", "Volunteer", "Member?", "First Aid?", "Running After?", "No Show?", "Second Duty?", "Note" };
         for (var i = 0; i < headers.Length; i++)
         {
             sheet.Cell(headerRow, i + 1).Value = headers[i];
@@ -171,7 +174,8 @@ public class VolunteerRosterExportService : IVolunteerRosterExportService
                         sheet.Cell(row, 4).Style.Font.Strikethrough = true;
                         sheet.Cell(row, 8).Style.Font.FontColor = XLColor.Red;
                     }
-                    sheet.Cell(row, 9).Value = a.Assignment.Note ?? "";
+                    sheet.Cell(row, 9).Value = a.Assignment.IsSecondDuty ? "Yes" : "";
+                    sheet.Cell(row, 10).Value = a.Assignment.Note ?? "";
                     row++;
                 }
             }

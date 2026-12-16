@@ -26,7 +26,6 @@ public class VolunteerInput
     public bool DefaultWantsToRunAfter { get; set; }
     public bool DefaultWantsNearFinish { get; set; }
     public bool DefaultCantWalkFar { get; set; }
-    public bool DefaultWantsSeated { get; set; }
     public bool DefaultWantsRaceHq { get; set; }
     public bool DefaultAnyRole { get; set; }
 }
@@ -65,6 +64,7 @@ public class VolunteerRoleInput
     public bool IsOptional { get; set; }
     public bool IsGenericPreference { get; set; }
     [Range(0, 50)] public int RunAfterCapacity { get; set; }
+    public SecondDutyRole SecondDutyRole { get; set; }
     public bool RequiresFirstAid { get; set; }
     public bool HasEligibilityRestriction { get; set; }
     public int? PrePlacedVolunteerId { get; set; }
@@ -90,7 +90,6 @@ public class VolunteerAssignmentInput
     public bool WantsToRunAfter { get; set; }
     public bool WantsNearFinish { get; set; }
     public bool CantWalkFar { get; set; }
-    public bool WantsSeated { get; set; }
     public bool WantsRaceHq { get; set; }
     public bool AnyRole { get; set; }
 }
@@ -120,7 +119,11 @@ public class RosterViewModel
 {
     public RaceEvent Event { get; set; } = null!;
     public Dictionary<RoleCategory, List<RosterRoleRow>> ByCategory { get; set; } = new();
+    /// <summary>Assignments excluding no-shows and second duties (matches the per-event stats card).</summary>
     public int TotalAssigned { get; set; }
+    /// <summary>Second duties on top of <see cref="TotalAssigned"/> (C2C Course Setup/OTD/NC volunteers).</summary>
+    public int SecondDutyCount { get; set; }
+    public string AssignmentSummary => $"{TotalAssigned} assignment(s)" + (SecondDutyCount > 0 ? $" (+{SecondDutyCount} second dut{(SecondDutyCount == 1 ? "y" : "ies")})" : "") + $" across {DistinctVolunteers} volunteer(s)";
     public int DistinctVolunteers { get; set; }
     public List<int> DoubleBookedVolunteerIds { get; set; } = new();
     public List<RaceEvent> CopyableEvents { get; set; } = new();

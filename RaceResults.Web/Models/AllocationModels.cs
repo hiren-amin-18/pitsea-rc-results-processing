@@ -8,8 +8,9 @@ public enum AllocationReason
     Preference = 3,
     Mix = 4,
     Fill = 5,
-    /// <summary>Secondary assignment: volunteer also covers a finish line role after their primary OTD/NC duty.</summary>
-    FinishLine = 6
+    /// <summary>Secondary assignment: volunteer also covers a Water Table/Finish Line/Close Down role in
+    /// addition to their primary Course Setup/OTD/NC duty (US32 revision - these three no longer run after).</summary>
+    SecondDuty = 6
 }
 
 public class AllocationCandidate
@@ -19,7 +20,6 @@ public class AllocationCandidate
     public bool WantsToRunAfter { get; set; }
     public bool WantsNearFinish { get; set; }
     public bool CantWalkFar { get; set; }
-    public bool WantsSeated { get; set; }
     public bool WantsRaceHq { get; set; }
     public bool AnyRole { get; set; }
 }
@@ -39,7 +39,6 @@ public class ProposedAssignment
     public bool WantsToRunAfter { get; set; }
     public bool WantsNearFinish { get; set; }
     public bool CantWalkFar { get; set; }
-    public bool WantsSeated { get; set; }
     public bool WantsRaceHq { get; set; }
     public bool AnyRole { get; set; }
 }

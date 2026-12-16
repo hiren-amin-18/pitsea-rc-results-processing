@@ -2,7 +2,7 @@ namespace RaceResults.Web.Models;
 
 /// <summary>A volunteer assigned to a role at an event (US28). Carries both the allocation and the per-event
 /// preferences that drive the US32 allocator. Double-booking (same volunteer twice at one event) is allowed
-/// but warned — sometimes deliberate (e.g. Number Collection then Funnel).</summary>
+/// but warned, unless the extra row is a second duty (<see cref="IsSecondDuty"/>).</summary>
 public class VolunteerAssignment
 {
     public int Id { get; set; }
@@ -23,6 +23,10 @@ public class VolunteerAssignment
     /// stats, ballot entries, fill counts, and the allocator's season history.</summary>
     public bool IsNoShow { get; set; }
 
+    /// <summary>A second duty taken on by a Course Setup/OTD/NC (source-role) volunteer at the same event. It's
+    /// expected, so it isn't flagged as a double-booking.</summary>
+    public bool IsSecondDuty { get; set; }
+
     // ---- Preferences (captured per-event by the organiser, used by US32 to draft a new roster). ----
 
     /// <summary>Volunteer asked for a specific role.</summary>
@@ -37,9 +41,6 @@ public class VolunteerAssignment
 
     /// <summary>Volunteer can only marshal at Points 1 or 2 (or Point 6 if necessary).</summary>
     public bool CantWalkFar { get; set; }
-
-    /// <summary>Volunteer wants a seated role — Number Collection or On The Day Registration.</summary>
-    public bool WantsSeated { get; set; }
 
     /// <summary>Bluebell 5: volunteer prefers a Race HQ role (Number Pick Up, On The Day Registration, Refreshments, Bag Drop, Car Park Marshal).</summary>
     public bool WantsRaceHq { get; set; }

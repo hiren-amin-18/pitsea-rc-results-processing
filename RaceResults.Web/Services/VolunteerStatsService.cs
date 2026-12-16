@@ -41,7 +41,8 @@ public class VolunteerStatsService : IVolunteerStatsService
         return new EventVolunteerStats
         {
             EventId = eventId,
-            TotalAssignments = assignments.Count,
+            // A second duty isn't a separate volunteering instance — it rides along with the primary role.
+            TotalAssignments = assignments.Count(a => !a.IsSecondDuty),
             DistinctVolunteers = assignments.Select(a => a.VolunteerId).Distinct().Count(),
             UnfilledRoleCount = breakdown.Count(b => b.Shortfall > 0),
             RoleBreakdown = breakdown
@@ -77,7 +78,7 @@ public class VolunteerStatsService : IVolunteerStatsService
                     Name = v.Name,
                     IsClubMember = v.IsClubMember,
                     EventsAttended = eventsAttended,
-                    Assignments = g.Count(),
+                    Assignments = g.Count(a => !a.IsSecondDuty),
                     BallotEntries = ballot,
                     RunAfterCount = g.Count(a => a.WillRunAfter),
                     IsEverPresent = totalEvents > 0 && eventsAttended == totalEvents,
@@ -97,7 +98,7 @@ public class VolunteerStatsService : IVolunteerStatsService
                 EventId = e.Id,
                 EventName = e.EventName,
                 EventDate = e.EventDate,
-                TotalAssignments = assignments.Count(a => a.EventId == e.Id),
+                TotalAssignments = assignments.Count(a => a.EventId == e.Id && !a.IsSecondDuty),
                 DistinctVolunteers = assignments.Where(a => a.EventId == e.Id).Select(a => a.VolunteerId).Distinct().Count()
             })
             .ToList();
@@ -110,7 +111,8 @@ public class VolunteerStatsService : IVolunteerStatsService
         return new SeasonVolunteerStats
         {
             Year = year,
-            TotalInstances = assignments.Count,
+            // One volunteering instance per volunteer per event, however many roles (e.g. a second duty) they did.
+            TotalInstances = assignments.Select(a => (a.VolunteerId, a.EventId)).Distinct().Count(),
             UniqueVolunteers = profiles.Count,
             TotalBallotEntries = profiles.Sum(p => p.BallotEntries),
             EventsCovered = roleCoverage.Count(t => t.TotalAssignments > 0),

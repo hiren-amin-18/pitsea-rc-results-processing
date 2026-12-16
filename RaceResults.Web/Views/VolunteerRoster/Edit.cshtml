@@ -26,13 +26,14 @@
                 if (r.RequiresFirstAid) hints.Add("first aid only");
                 if (r.HasEligibilityRestriction) hints.Add("restricted");
                 if (r.RunAfterCapacity > 0) hints.Add($"{r.RunAfterCapacity} can run after");
+                if (r.IsReservedForSecondDuty) hints.Add("second duty");
                 var suffix = hints.Any() ? $" - {string.Join(", ", hints)}" : "";
-                <option value="@r.Id">@r.Category - @r.Name@suffix</option>
+                <option value="@r.Id" data-run-after-capacity="@r.RunAfterCapacity">@r.Category - @r.Name@suffix</option>
             }
         </select>
     </div>
 
-    <div class="form-check mb-3">
+    <div class="form-check mb-3" data-run-after-toggle>
         <input class="form-check-input" asp-for="WillRunAfter" />
         <label class="form-check-label" asp-for="WillRunAfter">Will run after</label>
     </div>
@@ -45,3 +46,18 @@
     <button type="submit" class="btn btn-primary">Save</button>
     <a class="btn btn-link" asp-action="Index" asp-route-eventId="@Model.EventId">Cancel</a>
 </form>
+
+<script>
+    // "Will run after" only shows for roles that allow it (e.g. not C2C Course Setup/OTD/NC).
+    (function () {
+        const roleSelect = document.querySelector('select[name="VolunteerRoleId"]');
+        const runAfterToggle = document.querySelector('[data-run-after-toggle]');
+        const syncRunAfter = () => {
+            const cap = parseInt(roleSelect.selectedOptions[0]?.dataset.runAfterCapacity || '0', 10);
+            runAfterToggle.classList.toggle('d-none', cap === 0);
+            if (cap === 0) runAfterToggle.querySelector('input').checked = false;
+        };
+        roleSelect.addEventListener('change', syncRunAfter);
+        syncRunAfter();
+    })();
+</script>

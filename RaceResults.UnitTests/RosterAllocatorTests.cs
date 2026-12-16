@@ -80,30 +80,24 @@ public class RosterAllocatorTests : IDisposable
     }
 
     // ---------- Run-after rotation ----------
+    // C2C no longer has any role with RunAfterCapacity (Course Setup/OTD/NC lost it in the US32 revision);
+    // the "prefers fewer run-afters" fairness mechanic is exercised generically via Bluebell 5's Number Pick
+    // Up in Bluebell_RunAfterRotation_PoolsAcrossEventTypes below.
 
     [Fact]
-    public async Task RunAfterRotation_PrefersCandidateWithFewerRunAfters()
+    public async Task C2C_CourseSetupOtdNc_NeverRunAfter()
     {
-        // Two volunteers, both want run-after for the next event; Alice already did run-after at event-1.
+        // Course Setup, On The Day Registration and Number Collection all have RunAfterCapacity = 0 now,
+        // so even a volunteer who asks to run after must not be granted it in these roles.
         var alice = await CreateVolunteer("Alice", "Female");
-        var bob = await CreateVolunteer("Bob", "Male");
-        var numCol = await GetRole("Number Collection");
+        var otdRole = await GetRole("On The Day Registration");
 
-        // History at event 1: Alice was run-after.
-        await SeedHistoryRunAfter(1, alice.Id, numCol.Id);
-
-        // Now allocate event 2 (later same year).
-        var event2 = await CreateExtraEvent(new DateTime(2026, 5, 13));
-
-        var draft = _allocator.Propose(event2, new[] {
-            new AllocationCandidate { VolunteerId = alice.Id, WantsToRunAfter = true },
-            new AllocationCandidate { VolunteerId = bob.Id, WantsToRunAfter = true }
+        var draft = _allocator.Propose(1, new[] {
+            new AllocationCandidate { VolunteerId = alice.Id, PreferredRoleId = otdRole.Id, WantsToRunAfter = true }
         });
 
-        // Bob (zero prior run-after) should get the run-after slot first.
-        var runAfter = draft.Proposals.Single(p => p.VolunteerRoleId == numCol.Id && p.WillRunAfter);
-        Assert.Equal(bob.Id, runAfter.VolunteerId);
-        Assert.Equal(AllocationReason.RunAfterRotation, runAfter.Reason);
+        var prop = draft.Proposals.Single(p => p.VolunteerRoleId == otdRole.Id);
+        Assert.False(prop.WillRunAfter);
     }
 
     // ---------- Preferences ----------
@@ -120,15 +114,92 @@ public class RosterAllocatorTests : IDisposable
     }
 
     [Fact]
-    public async Task WantsSeated_PlacedAtNumberCollectionOrOTDRegistration()
+    public async Task NumberCollectionVolunteer_AlsoGetsSecondDuty()
     {
         var alice = await CreateVolunteer("Alice", "Female");
+        var numberCollection = await GetRole("Number Collection");
         var draft = _allocator.Propose(1, new[] {
-            new AllocationCandidate { VolunteerId = alice.Id, WantsSeated = true }
+            new AllocationCandidate { VolunteerId = alice.Id, PreferredRoleId = numberCollection.Id }
         });
-        // A non-runner at NC/OTD also picks up a finish-line dual assignment — check the primary only.
-        var prop = Assert.Single(draft.Proposals, p => p.Reason != AllocationReason.FinishLine);
-        Assert.Contains(prop.RoleName, new[] { "Number Collection", "On The Day Registration" });
+
+        var prop = Assert.Single(draft.Proposals, p => p.Reason != AllocationReason.SecondDuty);
+        Assert.Equal("Number Collection", prop.RoleName);
+
+        var secondDuty = Assert.Single(draft.Proposals, p => p.Reason == AllocationReason.SecondDuty);
+        Assert.Equal(alice.Id, secondDuty.VolunteerId);
+        Assert.Contains(secondDuty.RoleName, new[] { "Water Table", "Finish Line Funnel", "Finish Line Results" });
+    }
+
+    [Fact]
+    public async Task SecondDutyRedistribution_OverflowRotates_RecentCloseDownVolunteersPickFirst()
+    {
+        var courseSetup = await GetRole("Course Setup");
+        var numberCollection = await GetRole("Number Collection");
+        var otd = await GetRole("On The Day Registration");
+        var closeDown = await GetRole("Event Close Down");
+
+        var names = new[] { "CS1", "CS2", "NC1", "NC2", "OTD1", "OTD2", "OTD3", "OTD4" };
+        var roleFor = new[] { courseSetup, courseSetup, numberCollection, numberCollection, otd, otd, otd, otd };
+        var volunteers = new List<Volunteer>();
+        foreach (var name in names) volunteers.Add(await CreateVolunteer(name, "Female"));
+
+        // OTD3 and OTD4 sort last by name, so name-order processing would always leave them in the overflow.
+        // They did Close Down at event 1, so at event 2 they should choose first and avoid it.
+        var otd3 = volunteers.Single(v => v.Name == "OTD3");
+        var otd4 = volunteers.Single(v => v.Name == "OTD4");
+        await SeedHistory(1, otd3.Id, closeDown.Id);
+        await SeedHistory(1, otd4.Id, closeDown.Id);
+
+        var event2 = await CreateExtraEvent(new DateTime(2026, 5, 13));
+        var draft = _allocator.Propose(event2, volunteers
+            .Select((v, i) => new AllocationCandidate { VolunteerId = v.Id, PreferredRoleId = roleFor[i].Id })
+            .ToList());
+
+        var closeDownIds = draft.Proposals
+            .Where(p => p.Reason == AllocationReason.SecondDuty && p.RoleName == "Event Close Down")
+            .Select(p => p.VolunteerId)
+            .ToList();
+        Assert.Equal(2, closeDownIds.Count);
+        Assert.DoesNotContain(otd3.Id, closeDownIds);
+        Assert.DoesNotContain(otd4.Id, closeDownIds);
+    }
+
+    [Fact]
+    public async Task SecondDutyRedistribution_PlacesEveryCourseSetupOtdNcVolunteer_OverflowToCloseDown()
+    {
+        var courseSetup = await GetRole("Course Setup");
+        var numberCollection = await GetRole("Number Collection");
+        var otd = await GetRole("On The Day Registration");
+
+        var candidates = new List<AllocationCandidate>
+        {
+            new() { VolunteerId = (await CreateVolunteer("CS1", "Female")).Id, PreferredRoleId = courseSetup.Id },
+            new() { VolunteerId = (await CreateVolunteer("CS2", "Female")).Id, PreferredRoleId = courseSetup.Id },
+            new() { VolunteerId = (await CreateVolunteer("NC1", "Female")).Id, PreferredRoleId = numberCollection.Id },
+            new() { VolunteerId = (await CreateVolunteer("NC2", "Female")).Id, PreferredRoleId = numberCollection.Id },
+            new() { VolunteerId = (await CreateVolunteer("OTD1", "Female")).Id, PreferredRoleId = otd.Id },
+            new() { VolunteerId = (await CreateVolunteer("OTD2", "Female")).Id, PreferredRoleId = otd.Id },
+            new() { VolunteerId = (await CreateVolunteer("OTD3", "Female")).Id, PreferredRoleId = otd.Id },
+            new() { VolunteerId = (await CreateVolunteer("OTD4", "Female")).Id, PreferredRoleId = otd.Id },
+        };
+
+        var draft = _allocator.Propose(1, candidates);
+
+        var sourceRoleIds = new[] { courseSetup.Id, numberCollection.Id, otd.Id };
+        var primaryAssignees = draft.Proposals
+            .Where(p => sourceRoleIds.Contains(p.VolunteerRoleId))
+            .Select(p => p.VolunteerId).Distinct().ToList();
+        Assert.Equal(8, primaryAssignees.Count);
+
+        // Every one of the 8 should pick up exactly one second duty.
+        var secondDuties = draft.Proposals.Where(p => p.Reason == AllocationReason.SecondDuty).ToList();
+        Assert.Equal(8, secondDuties.Count);
+        Assert.All(secondDuties, p => Assert.Contains(p.RoleName,
+            new[] { "Water Table", "Finish Line Funnel", "Finish Line Results", "Event Close Down" }));
+
+        // Water Table(2) + Finish Line Funnel(2) + Finish Line Results(2) = 6 slots; the remaining 2 overflow
+        // to Event Close Down, which has no minimum of its own.
+        Assert.Equal(2, secondDuties.Count(p => p.RoleName == "Event Close Down"));
     }
 
     // ---------- First-aid enforcement ----------
@@ -208,8 +279,9 @@ public class RosterAllocatorTests : IDisposable
     public async Task ApplyDraft_PersistsAssignments()
     {
         var alice = await CreateVolunteer("Alice", "Female");
+        var numberCollection = await GetRole("Number Collection");
         var draft = _allocator.Propose(1, new[] {
-            new AllocationCandidate { VolunteerId = alice.Id, WantsSeated = true }
+            new AllocationCandidate { VolunteerId = alice.Id, PreferredRoleId = numberCollection.Id }
         });
         Assert.NotEmpty(draft.Proposals);
 
@@ -217,7 +289,116 @@ public class RosterAllocatorTests : IDisposable
         Assert.True(result.Success);
 
         var roster = _rosterService.GetRoster(1);
-        Assert.Equal(draft.Proposals.Count, roster.TotalAssigned);
+        Assert.Equal(draft.Proposals.Count, roster.TotalAssigned + roster.SecondDutyCount);
+    }
+
+    [Fact]
+    public async Task ApplyDraft_PersistsSecondDutyFlag_AndIsNotDoubleBooked()
+    {
+        var alice = await CreateVolunteer("Alice", "Female");
+        var numberCollection = await GetRole("Number Collection");
+        var draft = _allocator.Propose(1, new[] {
+            new AllocationCandidate { VolunteerId = alice.Id, PreferredRoleId = numberCollection.Id }
+        });
+        Assert.Contains(draft.Proposals, p => p.Reason == AllocationReason.SecondDuty);
+
+        var result = await _applier.ApplyAsync(draft);
+        Assert.True(result.Success);
+        Assert.DoesNotContain(result.Warnings, w => w.Contains("also assigned"));
+
+        await using var db = _factory.CreateDbContext();
+        var rows = db.VolunteerAssignments.Where(a => a.VolunteerId == alice.Id).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.False(rows.Single(r => r.VolunteerRoleId == numberCollection.Id).IsSecondDuty);
+        Assert.True(rows.Single(r => r.VolunteerRoleId != numberCollection.Id).IsSecondDuty);
+        Assert.DoesNotContain(alice.Id, _rosterService.GetRoster(1).DoubleBookedVolunteerIds);
+    }
+
+    [Fact]
+    public async Task ApplyDraft_SecondDutyWithPrimaryUnticked_IsSavedAsOrdinaryAssignment()
+    {
+        var alice = await CreateVolunteer("Alice", "Female");
+        var numberCollection = await GetRole("Number Collection");
+        var draft = _allocator.Propose(1, new[] {
+            new AllocationCandidate { VolunteerId = alice.Id, PreferredRoleId = numberCollection.Id }
+        });
+        // Organiser unticks the Number Collection row and applies only the second duty.
+        draft.Proposals.RemoveAll(p => p.Reason != AllocationReason.SecondDuty);
+
+        var result = await _applier.ApplyAsync(draft);
+        Assert.True(result.Success);
+
+        await using var db = _factory.CreateDbContext();
+        var row = db.VolunteerAssignments.Single(a => a.VolunteerId == alice.Id);
+        Assert.False(row.IsSecondDuty);
+        // So it counts as her volunteering for the event.
+        Assert.Equal(1, Assert.Single(_stats.GetSeasonStats(2026).VolunteerProfiles).Assignments);
+    }
+
+    // ---------- Second duty driven by role setting, not name ----------
+
+    [Fact]
+    public async Task SecondDuty_FollowsRoleSetting_AfterRename()
+    {
+        await using (var db = _factory.CreateDbContext())
+        {
+            // Rename every target and leave only Water Table (renamed) as a target, so the second duty must land there.
+            var water = db.VolunteerRoles.Single(r => r.Name == "Water Table" && r.EventType == EventType.CrownToCrown);
+            water.Name = "Drinks Station";
+            foreach (var r in db.VolunteerRoles.Where(r => r.EventType == EventType.CrownToCrown
+                         && (r.Name == "Finish Line Funnel" || r.Name == "Finish Line Results")))
+            {
+                r.SecondDutyRole = SecondDutyRole.None;
+            }
+            await db.SaveChangesAsync();
+        }
+        var alice = await CreateVolunteer("Alice", "Female");
+        var courseSetup = await GetRole("Course Setup");
+
+        var draft = _allocator.Propose(1, new[] {
+            new AllocationCandidate { VolunteerId = alice.Id, PreferredRoleId = courseSetup.Id }
+        });
+
+        var second = Assert.Single(draft.Proposals, p => p.Reason == AllocationReason.SecondDuty);
+        Assert.Equal("Drinks Station", second.RoleName);
+    }
+
+    // ---------- Top-up of second-duty targets ----------
+
+    [Fact]
+    public async Task SpareVolunteers_TopUpTargetBelowMinimum_BeforeOptionalRoles()
+    {
+        await using (var db = _factory.CreateDbContext())
+        {
+            // Strip C2C down to Course Setup (1 slot), Water Table (min 2), Event Close Down and Photographer
+            // (optional), so there are spare volunteers left after the core passes.
+            var keep = new[] { "Course Setup", "Water Table", "Event Close Down", "Photographer" };
+            foreach (var r in db.VolunteerRoles.Where(r => r.EventType == EventType.CrownToCrown))
+            {
+                r.IsActive = keep.Contains(r.Name);
+                if (r.Name == "Course Setup") { r.DefaultCount = 1; r.MinCount = 1; }
+            }
+            await db.SaveChangesAsync();
+        }
+        var courseSetup = await GetRole("Course Setup");
+        var cs = await CreateVolunteer("Casey", "Female");
+        var spareA = await CreateVolunteer("Ann", "Female");
+        var spareB = await CreateVolunteer("Ben", "Male");
+
+        var draft = _allocator.Propose(1, new[] {
+            new AllocationCandidate { VolunteerId = cs.Id, PreferredRoleId = courseSetup.Id },
+            new AllocationCandidate { VolunteerId = spareA.Id, AnyRole = true },
+            new AllocationCandidate { VolunteerId = spareB.Id, AnyRole = true }
+        });
+
+        var water = draft.Proposals.Where(p => p.RoleName == "Water Table").ToList();
+        Assert.Equal(2, water.Count);
+        Assert.Contains(water, p => p.VolunteerId == cs.Id && p.Reason == AllocationReason.SecondDuty);
+        // Ann is first by name, so she tops Water Table up to its minimum of 2 as her only duty.
+        Assert.Contains(water, p => p.VolunteerId == spareA.Id && p.Reason == AllocationReason.Fill);
+        // With Water Table at minimum, the optional role opens for whoever is left.
+        Assert.Contains(draft.Proposals, p => p.VolunteerId == spareB.Id && p.RoleName == "Photographer");
+        Assert.DoesNotContain(draft.Report.Notes, n => n.Contains("below minimum"));
     }
 
     // ---------- Bluebell 5 (US34) ----------
@@ -267,6 +448,25 @@ public class RosterAllocatorTests : IDisposable
         var prop = Assert.Single(draft.Proposals);
         Assert.True(prop.WillRunAfter, "Expected run-after to be honoured.");
         Assert.Contains(prop.RoleName, new[] { "Number Pick Up", "On The Day Registration", "Car Park Marshal" });
+    }
+
+    [Fact]
+    public async Task Bluebell_RunAfterCapacityExhausted_ExtraRunAfterCandidatesStillPlaced()
+    {
+        // Bluebell has 6 run-after slots (Number Pick Up 3, OTD 1, Car Park Marshal 2). A 7th volunteer who
+        // wants to run after must still be placed somewhere, just without running after.
+        var bluebell = await CreateBluebellEvent(new DateTime(2026, 5, 17));
+        var candidates = new List<AllocationCandidate>();
+        for (var i = 1; i <= 7; i++)
+        {
+            candidates.Add(new AllocationCandidate { VolunteerId = (await CreateVolunteer($"Runner{i}", "Female")).Id, WantsToRunAfter = true });
+        }
+
+        var draft = _allocator.Propose(bluebell, candidates);
+
+        Assert.Empty(draft.Report.UnplacedCandidates);
+        Assert.Equal(7, draft.Proposals.Select(p => p.VolunteerId).Distinct().Count());
+        Assert.Equal(6, draft.Proposals.Count(p => p.WillRunAfter));
     }
 
     [Fact]

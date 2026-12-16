@@ -46,4 +46,13 @@ public class VolunteerRole
     /// selects this as their preferred role the allocator places them in any open role of that type rather than
     /// a specific named role. DefaultCount must be 0.</summary>
     public bool IsGenericPreference { get; set; }
+
+    /// <summary>The role's part in second-duty redistribution (Crown to Crown: Course Setup/OTD/NC volunteers
+    /// also cover Water Table/Finish Line/Event Close Down).</summary>
+    public SecondDutyRole SecondDutyRole { get; set; }
+
+    /// <summary>Target and overflow roles are filled only by second duties (plus top-up to minimum), so they
+    /// can't be anyone's preferred role.</summary>
+    public bool IsReservedForSecondDuty =>
+        SecondDutyRole is SecondDutyRole.Target or SecondDutyRole.Overflow;
 }
