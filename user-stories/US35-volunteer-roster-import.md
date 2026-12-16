@@ -89,3 +89,4 @@ Empty `Volunteer(s)` cells mean the role was unfilled for that event — skip, d
 - Foundational dependency: [[US28-volunteer-roster]] (volunteer register, role catalogue, Assignment model, roster page).
 - Feeds [[US29-volunteer-stats]] indirectly — every historical event imported adds real volunteering instances (and London Marathon ballot entries) to each person's record.
 - Out of scope: CSV/other formats, multi-event imports, syncing back **to** Excel (the existing PDF/Excel export from US28 covers the outbound direction), inferring role complement changes from the file.
+- **Revision (US32, 2026):** `(to run)` is ignored, and listed in the preview under "Adjusted on import", for roles with no run-after capacity (C2C Course Setup / On The Day Registration / Number Collection). Someone listed under one of those and also under Water Table / Finish Line Funnel / Finish Line Results / Event Close Down is imported as doing a **second duty**, not a double-booking.

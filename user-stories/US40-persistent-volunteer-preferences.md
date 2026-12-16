@@ -52,3 +52,4 @@ redoing every tick.
   a candidate list; only where that list comes from improves.
 - Preference fields on `VolunteerAssignment` stay as-is: they remain the per-event record that
   US32 reads for history.
+- **Revision (US32, 2026):** the **seated** preference (`DefaultWantsSeated` and the per-event `WantsSeated`) was removed — Number Collection / On The Day Registration now always come with a second duty, so it couldn't be honoured.
