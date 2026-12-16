@@ -13,7 +13,7 @@
             @Model.Event.EventName - @Model.Event.EventDate.ToString("dd MMM yyyy")
             @if (Model.Event.StartTime.HasValue) { <span>(start @Model.Event.StartTime.Value.ToString(@"hh\:mm"))</span> }
         </p>
-        <p class="small text-muted mb-0">@Model.TotalAssigned assignment(s) across @Model.DistinctVolunteers volunteer(s).</p>
+        <p class="small text-muted mb-0">@Model.AssignmentSummary.</p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
         <a class="btn btn-outline-primary btn-sm" asp-action="Allocate" asp-route-eventId="@Model.Event.Id">Allocate draft</a>

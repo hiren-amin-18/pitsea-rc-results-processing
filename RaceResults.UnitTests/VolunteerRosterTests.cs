@@ -354,6 +354,120 @@ public class VolunteerRosterTests : IDisposable
         Assert.False(db.VolunteerAssignments.Single(a => a.VolunteerId == bob.Id).IsSecondDuty);
     }
 
+    private async Task<(int volunteerId, int primaryId, int secondId)> AddSourceWithSecondDutyAsync(string name)
+    {
+        var v = await CreateVolunteerAsync(name, "Female");
+        await _rosterService.AddAssignmentAsync(new VolunteerAssignmentInput
+        { EventId = 1, VolunteerId = v.Id, VolunteerRoleId = (await GetRoleAsync("Course Setup")).Id });
+        await _rosterService.AddAssignmentAsync(new VolunteerAssignmentInput
+        { EventId = 1, VolunteerId = v.Id, VolunteerRoleId = (await GetRoleAsync("Water Table")).Id });
+        using var db = _factory.CreateDbContext();
+        var rows = db.VolunteerAssignments.Include(a => a.VolunteerRole).Where(a => a.VolunteerId == v.Id).ToList();
+        var second = rows.Single(a => a.VolunteerRole!.Name == "Water Table");
+        Assert.True(second.IsSecondDuty);
+        return (v.Id, rows.Single(a => a.VolunteerRole!.Name == "Course Setup").Id, second.Id);
+    }
+
+    [Fact]
+    public async Task RemovingPrimaryRole_ClearsSecondDuty()
+    {
+        var (_, primaryId, secondId) = await AddSourceWithSecondDutyAsync("Alice");
+
+        await _rosterService.RemoveAssignmentAsync(primaryId);
+
+        using var db = _factory.CreateDbContext();
+        Assert.False(db.VolunteerAssignments.Single(a => a.Id == secondId).IsSecondDuty);
+    }
+
+    [Fact]
+    public async Task EditingPrimaryToNonSourceRole_ClearsSecondDuty()
+    {
+        var (volunteerId, primaryId, secondId) = await AddSourceWithSecondDutyAsync("Alice");
+
+        var result = await _rosterService.UpdateAssignmentAsync(new VolunteerAssignmentInput
+        { Id = primaryId, EventId = 1, VolunteerId = volunteerId, VolunteerRoleId = (await GetRoleAsync("Timekeeping")).Id });
+
+        Assert.True(result.Success);
+        using var db = _factory.CreateDbContext();
+        Assert.False(db.VolunteerAssignments.Single(a => a.Id == secondId).IsSecondDuty);
+        // With no second duty any more, two roles at one event is an ordinary double-booking again.
+        Assert.Contains(volunteerId, _rosterService.GetRoster(1).DoubleBookedVolunteerIds);
+    }
+
+    [Fact]
+    public async Task SecondReservedRole_IsDoubleBooking_NotAnotherSecondDuty()
+    {
+        var (volunteerId, _, _) = await AddSourceWithSecondDutyAsync("Alice");
+        var funnel = (await GetRoleAsync("Finish Line Funnel")).Id;
+
+        var third = await _rosterService.AddAssignmentAsync(new VolunteerAssignmentInput
+        { EventId = 1, VolunteerId = volunteerId, VolunteerRoleId = funnel });
+
+        Assert.True(third.Success);
+        Assert.Contains(third.Warnings, w => w.Contains("also assigned"));
+        using var db = _factory.CreateDbContext();
+        Assert.False(db.VolunteerAssignments.Single(a => a.VolunteerRoleId == funnel).IsSecondDuty);
+        Assert.Contains(volunteerId, _rosterService.GetRoster(1).DoubleBookedVolunteerIds);
+    }
+
+    [Fact]
+    public async Task RosterSummary_CountsSecondDutiesSeparately()
+    {
+        await AddSourceWithSecondDutyAsync("Alice");
+
+        var roster = _rosterService.GetRoster(1);
+
+        Assert.Equal(1, roster.TotalAssigned);
+        Assert.Equal(1, roster.SecondDutyCount);
+        Assert.Equal("1 assignment(s) (+1 second duty) across 1 volunteer(s)", roster.AssignmentSummary);
+        Assert.Equal(new VolunteerStatsService(_factory).GetEventStats(1).TotalAssignments, roster.TotalAssigned);
+    }
+
+    [Fact]
+    public async Task CopyRoster_SecondDutyWithoutItsPrimary_IsUnflagged()
+    {
+        await AddSourceWithSecondDutyAsync("Alice");
+        int targetId;
+        await using (var db = _factory.CreateDbContext())
+        {
+            // Course Setup is retired, so the copy skips Alice's primary role but still copies Water Table.
+            db.VolunteerRoles.Single(r => r.Name == "Course Setup" && r.EventType == EventType.CrownToCrown).IsActive = false;
+            var source = db.Events.Single(e => e.Id == 1);
+            var target = new RaceEvent { EventName = "Later C2C", EventDate = source.EventDate.AddDays(14), EventType = EventType.CrownToCrown };
+            db.Events.Add(target);
+            await db.SaveChangesAsync();
+            targetId = target.Id;
+        }
+
+        await _rosterService.CopyFromPreviousEventAsync(targetId);
+
+        await using var db2 = _factory.CreateDbContext();
+        var copied = db2.VolunteerAssignments.Single(a => a.EventId == targetId);
+        Assert.False(copied.IsSecondDuty);
+    }
+
+    [Fact]
+    public async Task RoleValidation_OnlyOneOverflowRolePerEventType()
+    {
+        var input = new VolunteerRoleInput
+        {
+            Name = "Lockup Crew", Category = RoleCategory.FinishArea, EventType = EventType.CrownToCrown,
+            DefaultCount = 2, MinCount = 0, MaxCount = 2, IsOptional = true, SecondDutyRole = SecondDutyRole.Overflow
+        };
+        var c2c = await _roleService.CreateAsync(input);
+        Assert.False(c2c.Success);
+        Assert.Contains(c2c.Errors, e => e.Contains("Event Close Down"));
+
+        // Bluebell has no overflow role yet, so one is allowed there.
+        input.EventType = EventType.Bluebell5;
+        Assert.True((await _roleService.CreateAsync(input)).Success);
+
+        // Re-saving Event Close Down itself as overflow is fine.
+        var closeDown = await GetRoleAsync("Event Close Down");
+        Assert.True(_roleService.TryGetRoleForEdit(closeDown.Id, out var edit));
+        Assert.True((await _roleService.UpdateAsync(edit)).Success);
+    }
+
     [Fact]
     public async Task FirstAidRole_RejectsNonFirstAidVolunteer()
     {

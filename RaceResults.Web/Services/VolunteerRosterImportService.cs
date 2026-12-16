@@ -145,9 +145,13 @@ public class VolunteerRosterImportService : IVolunteerRosterImportService
             .Where(a => roleById[a.RoleId].SecondDutyRole == SecondDutyRole.Source)
             .Select(a => a.VolunteerNameKey)
             .ToHashSet(StringComparer.Ordinal);
+        // Only their first reserved-role row is the second duty; any further one is an ordinary double-booking.
+        var secondDutyTaken = new HashSet<string>(StringComparer.Ordinal);
         foreach (var a in preview.Assignments)
         {
-            a.IsSecondDuty = roleById[a.RoleId].IsReservedForSecondDuty && sourceVolunteerKeys.Contains(a.VolunteerNameKey);
+            a.IsSecondDuty = roleById[a.RoleId].IsReservedForSecondDuty
+                && sourceVolunteerKeys.Contains(a.VolunteerNameKey)
+                && secondDutyTaken.Add(a.VolunteerNameKey);
         }
 
         preview.NewVolunteers = newByKey.Values.OrderBy(v => v.Name).ToList();
@@ -223,6 +227,7 @@ public class VolunteerRosterImportService : IVolunteerRosterImportService
             assignmentCount++;
         }
         await db.SaveChangesAsync();
+        await SecondDutyReconciler.ReconcileAsync(db, input.EventId, idByKey.Values);
 
         _logger.LogInformation(
             "US35 import: event {EventId} got {Created} new volunteer(s), {Reused} reused, {Assignments} assignment(s).",

@@ -233,6 +233,19 @@ public class VolunteerRosterImportTests : IDisposable
     }
 
     [Fact]
+    public void Preview_OnlyFirstReservedRoleIsTheSecondDuty()
+    {
+        var preview = _import.BuildPreview(_eventId, BuildSheet(
+            ("Course Setup", "Ken Carey"),
+            ("Water Table", "Ken Carey"),
+            ("Finish Line Funnel", "Ken Carey")));
+
+        var kenReserved = preview.Assignments.Where(a => a.RoleName != "Course Setup").ToList();
+        Assert.Equal(2, kenReserved.Count);
+        Assert.Single(kenReserved, a => a.IsSecondDuty);
+    }
+
+    [Fact]
     public async Task Commit_RefusesIfRosterBecameNonEmptyBetweenPreviewAndCommit()
     {
         var preview = _import.BuildPreview(_eventId, BuildSheet(("Lead", "Alice")));

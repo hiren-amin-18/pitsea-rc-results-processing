@@ -119,7 +119,11 @@ public class RosterViewModel
 {
     public RaceEvent Event { get; set; } = null!;
     public Dictionary<RoleCategory, List<RosterRoleRow>> ByCategory { get; set; } = new();
+    /// <summary>Assignments excluding no-shows and second duties (matches the per-event stats card).</summary>
     public int TotalAssigned { get; set; }
+    /// <summary>Second duties on top of <see cref="TotalAssigned"/> (C2C Course Setup/OTD/NC volunteers).</summary>
+    public int SecondDutyCount { get; set; }
+    public string AssignmentSummary => $"{TotalAssigned} assignment(s)" + (SecondDutyCount > 0 ? $" (+{SecondDutyCount} second dut{(SecondDutyCount == 1 ? "y" : "ies")})" : "") + $" across {DistinctVolunteers} volunteer(s)";
     public int DistinctVolunteers { get; set; }
     public List<int> DoubleBookedVolunteerIds { get; set; } = new();
     public List<RaceEvent> CopyableEvents { get; set; } = new();

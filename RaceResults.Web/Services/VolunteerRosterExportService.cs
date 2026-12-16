@@ -37,7 +37,7 @@ public class VolunteerRosterExportService : IVolunteerRosterExportService
                             t.Span($" — Start {start:hh\\:mm}").FontSize(11);
                     });
                     col.Item().Text(
-                        $"{roster.TotalAssigned} assignment(s) across {roster.DistinctVolunteers} volunteer(s)")
+                        roster.AssignmentSummary)
                         .FontSize(9).Italic().FontColor(Colors.Grey.Darken1);
                 });
 
@@ -129,7 +129,7 @@ public class VolunteerRosterExportService : IVolunteerRosterExportService
 
         sheet.Cell(2, 1).Value = $"Volunteer Roster — {roster.Event.EventDate:dd MMM yyyy}"
             + (roster.Event.StartTime is { } s ? $" — Start {s:hh\\:mm}" : "");
-        sheet.Cell(3, 1).Value = $"{roster.TotalAssigned} assignment(s) across {roster.DistinctVolunteers} volunteer(s)";
+        sheet.Cell(3, 1).Value = roster.AssignmentSummary;
 
         var headerRow = 5;
         var headers = new[] { "Category", "Role", "#", "Volunteer", "Member?", "First Aid?", "Running After?", "No Show?", "Note" };

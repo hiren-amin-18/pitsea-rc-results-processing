@@ -289,7 +289,7 @@ public class RosterAllocatorTests : IDisposable
         Assert.True(result.Success);
 
         var roster = _rosterService.GetRoster(1);
-        Assert.Equal(draft.Proposals.Count, roster.TotalAssigned);
+        Assert.Equal(draft.Proposals.Count, roster.TotalAssigned + roster.SecondDutyCount);
     }
 
     [Fact]
@@ -312,6 +312,27 @@ public class RosterAllocatorTests : IDisposable
         Assert.False(rows.Single(r => r.VolunteerRoleId == numberCollection.Id).IsSecondDuty);
         Assert.True(rows.Single(r => r.VolunteerRoleId != numberCollection.Id).IsSecondDuty);
         Assert.DoesNotContain(alice.Id, _rosterService.GetRoster(1).DoubleBookedVolunteerIds);
+    }
+
+    [Fact]
+    public async Task ApplyDraft_SecondDutyWithPrimaryUnticked_IsSavedAsOrdinaryAssignment()
+    {
+        var alice = await CreateVolunteer("Alice", "Female");
+        var numberCollection = await GetRole("Number Collection");
+        var draft = _allocator.Propose(1, new[] {
+            new AllocationCandidate { VolunteerId = alice.Id, PreferredRoleId = numberCollection.Id }
+        });
+        // Organiser unticks the Number Collection row and applies only the second duty.
+        draft.Proposals.RemoveAll(p => p.Reason != AllocationReason.SecondDuty);
+
+        var result = await _applier.ApplyAsync(draft);
+        Assert.True(result.Success);
+
+        await using var db = _factory.CreateDbContext();
+        var row = db.VolunteerAssignments.Single(a => a.VolunteerId == alice.Id);
+        Assert.False(row.IsSecondDuty);
+        // So it counts as her volunteering for the event.
+        Assert.Equal(1, Assert.Single(_stats.GetSeasonStats(2026).VolunteerProfiles).Assignments);
     }
 
     // ---------- Second duty driven by role setting, not name ----------

@@ -140,6 +140,8 @@ public class RosterDraftApplier : IRosterDraftApplier
         if (applied > 0)
         {
             await db.SaveChangesAsync();
+            // A second duty whose primary row was unticked (or already exists) is settled against the saved roster.
+            await SecondDutyReconciler.ReconcileAsync(db, draft.EventId, draft.Proposals.Select(p => p.VolunteerId));
         }
 
         var summary = OperationResult.Ok($"Applied {applied} of {draft.Proposals.Count} proposed assignment(s).");
