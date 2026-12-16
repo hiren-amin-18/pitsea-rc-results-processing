@@ -38,9 +38,6 @@ public class VolunteerAssignment
     /// <summary>Volunteer can only marshal at Points 1 or 2 (or Point 6 if necessary).</summary>
     public bool CantWalkFar { get; set; }
 
-    /// <summary>Volunteer wants a seated role — Number Collection or On The Day Registration.</summary>
-    public bool WantsSeated { get; set; }
-
     /// <summary>Bluebell 5: volunteer prefers a Race HQ role (Number Pick Up, On The Day Registration, Refreshments, Bag Drop, Car Park Marshal).</summary>
     public bool WantsRaceHq { get; set; }
 

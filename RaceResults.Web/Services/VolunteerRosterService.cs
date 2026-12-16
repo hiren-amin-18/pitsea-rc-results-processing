@@ -111,7 +111,6 @@ public class VolunteerRosterService : IVolunteerRosterService
             WantsToRunAfter = input.WantsToRunAfter,
             WantsNearFinish = input.WantsNearFinish,
             CantWalkFar = input.CantWalkFar,
-            WantsSeated = input.WantsSeated,
             WantsRaceHq = input.WantsRaceHq,
             AnyRole = input.AnyRole
         };

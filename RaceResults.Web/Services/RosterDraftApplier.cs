@@ -121,7 +121,6 @@ public class RosterDraftApplier : IRosterDraftApplier
                 WantsToRunAfter = p.WantsToRunAfter,
                 WantsNearFinish = p.WantsNearFinish,
                 CantWalkFar = p.CantWalkFar,
-                WantsSeated = p.WantsSeated,
                 WantsRaceHq = p.WantsRaceHq,
                 AnyRole = p.AnyRole
             };

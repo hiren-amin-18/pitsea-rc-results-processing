@@ -26,11 +26,12 @@ This story covers **Crown to Crown (C2C)**. Bluebell 5 will need an equivalent a
 Volunteers may request things when they sign up for an event. These are recorded per volunteer per event and fed into the allocation:
 
 - **Specific role** — asks to do a named role, including the generic **Marshal (any point)** sentinel (see below).
-- **Run after** — wants to volunteer then run; can only be honoured in a role with run-after capacity (US28). At C2C, no role carries this any more (see the second-duty redistribution note below) — the preference is accepted but silently has no effect. Bluebell 5 still has run-after roles.
+- **Run after** — wants to volunteer then run; honoured only in a role with run-after capacity (US28). It's a soft preference: if no run-after slot is left the volunteer is still placed, just not to run after. At C2C no role carries run-after capacity any more (see rule 8), so the checkbox is hidden there. Bluebell 5 still has run-after roles.
 - **Near the finish area** — prefers a Finish Area role.
 - **Can't walk far** — marshal only at Points 1 or 2 (Point 6 if necessary).
-- **Wants to be seated** — Number Collection or On The Day Registration.
 - **Any role** — no preference; resolved last, once specific requests are placed.
+
+The former **Wants to be seated** preference (Number Collection / On The Day Registration) was removed: those roles now always come with a standing second duty, so a seated request couldn't be honoured.
 
 ## Role Flags
 
@@ -44,12 +45,12 @@ Given the volunteers signed up for an event and their preferences, the system pr
 1. **Pre-placed fixtures** — Ian is always pre-placed at Marshal Point 7 (with his dog Shane) before allocation begins; if signed up, he fills one of that point's slots automatically and is excluded from the rest of the allocation.
 2. **Eligibility constraints** — only eligible volunteers for restricted roles (Lead, Results, first-aid roles), per the role definitions in US28.
 3. **Rotate the run-after roles above all else** — roles where a volunteer can run after are the easy option, so spread them across the season first: prefer people who have had fewest run-after slots this year. At C2C this pass currently has nothing to do, since Course Setup, On The Day Registration and Number Collection no longer carry run-after capacity (see rule 8); it still applies at Bluebell 5.
-4. **Honour specific preferences** — specific role, run-after, near finish, can't-walk-far, seated — subject to the rules above.
+4. **Honour specific preferences** — specific role, run-after, near finish, can't-walk-far — subject to the rules above.
    - **4a₂. Generic marshal preference** — volunteers who selected "Marshal (any point)" are placed into the open Marshal Point they've done least recently, after all specific marshal-point preferences are resolved.
 5. **Mix up roles across the season** — balance each volunteer's roles across the **whole season to date**, not just versus the previous event; avoid repeating someone's recent role and spread roles so no one dominates (the main directive).
 6. **Male/female mix at marshal points** — where possible, pair a mix of genders at each marshal point.
 7. **Fill remaining roles** — place "any role" volunteers and anyone left into the unfilled complement.
-8. **Second-duty redistribution (C2C only)** — Course Setup, On The Day Registration and Number Collection no longer carry run-after capacity, so instead every volunteer placed in one of those three roles is additionally assigned a second duty: Water Table, Finish Line Funnel, or Finish Line Results, picking whichever they've done least recently this season (fairness rotation, same tie-break as rule 5's mix-up pass). If all three are full, the overflow goes to **Event Close Down** (helps the run director put equipment back in the lockup while runners are out on the course) — a pure-overflow role with no minimum count. Water Table, Finish Line Funnel, Finish Line Results and Event Close Down are all **reserved** and excluded from passes 1–7 so they are filled exclusively by this redistribution. Dual-assigned volunteers appear twice in the draft with the second row marked "Second duty (also Course Setup/OTD/NC)".
+8. **Second-duty redistribution (C2C only)** — Course Setup, On The Day Registration and Number Collection no longer carry run-after capacity, so instead every volunteer placed in one of those three roles is additionally assigned a second duty: Water Table, Finish Line Funnel, or Finish Line Results, picking whichever they've done least recently this season (fairness rotation, same tie-break as rule 5's mix-up pass). If all three are full, the overflow goes to **Event Close Down** (helps the run director put equipment back in the lockup while runners are out on the course) — a pure-overflow role with no minimum count. The overflow rotates too: whoever did Event Close Down most recently this season chooses their second duty first. Water Table, Finish Line Funnel, Finish Line Results and Event Close Down are all **reserved** and excluded from passes 1–7 so they are filled exclusively by this redistribution; they don't appear in the preferred-role drop-downs. The report notes when any of the three primary roles falls below its minimum, or when a source volunteer got no second duty because every slot was full. Dual-assigned volunteers appear twice in the draft with the second row marked "Second duty (also Course Setup/OTD/NC)".
 9. **Optional roles** — once all mandatory minimums are met, any remaining unplaced candidates are placed into Shadow Lead, Photographer, and Metal Gate. If mandatory minimums are not yet met, optional slots are skipped and a report note explains why.
 
 The allocator is **best-effort**: it flags unfilled roles and over-/under-complement roles rather than refusing to produce a roster, and it never invents constraints — if there aren't enough eligible people, it leaves the role short and says so.

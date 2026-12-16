@@ -26,7 +26,6 @@ public class VolunteerInput
     public bool DefaultWantsToRunAfter { get; set; }
     public bool DefaultWantsNearFinish { get; set; }
     public bool DefaultCantWalkFar { get; set; }
-    public bool DefaultWantsSeated { get; set; }
     public bool DefaultWantsRaceHq { get; set; }
     public bool DefaultAnyRole { get; set; }
 }
@@ -90,7 +89,6 @@ public class VolunteerAssignmentInput
     public bool WantsToRunAfter { get; set; }
     public bool WantsNearFinish { get; set; }
     public bool CantWalkFar { get; set; }
-    public bool WantsSeated { get; set; }
     public bool WantsRaceHq { get; set; }
     public bool AnyRole { get; set; }
 }

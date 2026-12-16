@@ -5,7 +5,7 @@
     var isEdit = Model.Id > 0;
     var action = isEdit ? "Edit" : "Create";
     var hasAnyDefaultPref = Model.DefaultPreferredRoleId.HasValue || Model.DefaultWantsToRunAfter || Model.DefaultWantsNearFinish
-        || Model.DefaultCantWalkFar || Model.DefaultWantsSeated || Model.DefaultWantsRaceHq || Model.DefaultAnyRole;
+        || Model.DefaultCantWalkFar || Model.DefaultWantsRaceHq || Model.DefaultAnyRole;
 }
 
 <form method="post" asp-action="@action" class="row g-3" style="max-width: 720px;">
@@ -66,7 +66,7 @@
                 <label asp-for="DefaultPreferredRoleId" class="form-label small">Usual preferred role</label>
                 <select asp-for="DefaultPreferredRoleId" class="form-select form-select-sm">
                     <option value="">-</option>
-                    @foreach (var r in allRoles)
+                    @foreach (var r in allRoles.Where(r => !RaceResults.Web.Models.C2CRoleNames.IsSecondDutyTarget(r)))
                     {
                         <option value="@r.Id">@(r.EventType == RaceResults.Web.Models.EventType.Bluebell5 ? "Bluebell - " : "C2C - ")@r.Name</option>
                     }
@@ -76,7 +76,6 @@
                 <div class="form-check"><input class="form-check-input" asp-for="DefaultWantsToRunAfter" /><label class="form-check-label small" asp-for="DefaultWantsToRunAfter">Wants to run after</label></div>
                 <div class="form-check"><input class="form-check-input" asp-for="DefaultWantsNearFinish" /><label class="form-check-label small" asp-for="DefaultWantsNearFinish">Near finish</label></div>
                 <div class="form-check"><input class="form-check-input" asp-for="DefaultCantWalkFar" /><label class="form-check-label small" asp-for="DefaultCantWalkFar">Can't walk far</label></div>
-                <div class="form-check"><input class="form-check-input" asp-for="DefaultWantsSeated" /><label class="form-check-label small" asp-for="DefaultWantsSeated">Seated</label></div>
                 <div class="form-check"><input class="form-check-input" asp-for="DefaultWantsRaceHq" /><label class="form-check-label small" asp-for="DefaultWantsRaceHq">Race HQ (Bluebell)</label></div>
                 <div class="form-check"><input class="form-check-input" asp-for="DefaultAnyRole" /><label class="form-check-label small" asp-for="DefaultAnyRole">Any role</label></div>
             </div>

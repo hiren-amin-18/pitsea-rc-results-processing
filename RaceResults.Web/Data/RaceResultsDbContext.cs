@@ -281,7 +281,7 @@ public class RaceResultsDbContext : DbContext
         return clubs;
     }
 
-    /// <summary>Seeds the 24 Crown to Crown volunteer roles (US28). Bluebell 5 is seeded by a later story.</summary>
+    /// <summary>Seeds the 25 Crown to Crown volunteer roles (US28). Bluebell 5 is seeded by a later story.</summary>
     private static VolunteerRole[] SeedC2CRoles()
     {
         VolunteerRole R(int id, RoleCategory cat, string name, int def, int min, int max,

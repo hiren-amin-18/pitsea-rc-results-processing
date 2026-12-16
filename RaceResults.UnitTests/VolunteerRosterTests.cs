@@ -522,7 +522,7 @@ public class VolunteerRosterTests : IDisposable
         Assert.False(row.IsSelected);
         Assert.True(row.Candidate.CantWalkFar);
         Assert.True(row.Candidate.WantsToRunAfter);
-        Assert.False(row.Candidate.WantsSeated);
+        Assert.False(row.Candidate.WantsNearFinish);
     }
 
     [Fact]
@@ -533,10 +533,10 @@ public class VolunteerRosterTests : IDisposable
         var pam = _registry.GetVolunteers().Single(v => v.Volunteer.Name == "Pam").Volunteer;
 
         var gridService = new AllocationGridService(_factory);
-        // Pam ticked with a per-event override (CantWalkFar off, Seated on); Sid left unticked.
+        // Pam ticked with a per-event override (CantWalkFar off, Near finish on); Sid left unticked.
         await gridService.SaveGridAsync(1, new[]
         {
-            new AllocationCandidate { VolunteerId = pam.Id, CantWalkFar = false, WantsSeated = true }
+            new AllocationCandidate { VolunteerId = pam.Id, CantWalkFar = false, WantsNearFinish = true }
         });
 
         var grid = gridService.GetGrid(1);
@@ -545,7 +545,7 @@ public class VolunteerRosterTests : IDisposable
 
         Assert.True(pamRow.IsSelected);
         Assert.False(pamRow.Candidate.CantWalkFar); // per-event override restored
-        Assert.True(pamRow.Candidate.WantsSeated);
+        Assert.True(pamRow.Candidate.WantsNearFinish);
         Assert.False(sidRow.IsSelected);
 
         // The volunteer record's defaults are untouched.

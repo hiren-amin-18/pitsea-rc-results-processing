@@ -84,7 +84,6 @@ public class VolunteerRegistryService : IVolunteerRegistryService
             DefaultWantsToRunAfter = v.DefaultWantsToRunAfter,
             DefaultWantsNearFinish = v.DefaultWantsNearFinish,
             DefaultCantWalkFar = v.DefaultCantWalkFar,
-            DefaultWantsSeated = v.DefaultWantsSeated,
             DefaultWantsRaceHq = v.DefaultWantsRaceHq,
             DefaultAnyRole = v.DefaultAnyRole
         };
@@ -110,7 +109,6 @@ public class VolunteerRegistryService : IVolunteerRegistryService
             DefaultWantsToRunAfter = input.DefaultWantsToRunAfter,
             DefaultWantsNearFinish = input.DefaultWantsNearFinish,
             DefaultCantWalkFar = input.DefaultCantWalkFar,
-            DefaultWantsSeated = input.DefaultWantsSeated,
             DefaultWantsRaceHq = input.DefaultWantsRaceHq,
             DefaultAnyRole = input.DefaultAnyRole,
             IsActive = true,
@@ -156,7 +154,6 @@ public class VolunteerRegistryService : IVolunteerRegistryService
         volunteer.DefaultWantsToRunAfter = input.DefaultWantsToRunAfter;
         volunteer.DefaultWantsNearFinish = input.DefaultWantsNearFinish;
         volunteer.DefaultCantWalkFar = input.DefaultCantWalkFar;
-        volunteer.DefaultWantsSeated = input.DefaultWantsSeated;
         volunteer.DefaultWantsRaceHq = input.DefaultWantsRaceHq;
         volunteer.DefaultAnyRole = input.DefaultAnyRole;
         await db.SaveChangesAsync();

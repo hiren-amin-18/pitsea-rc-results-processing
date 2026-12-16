@@ -44,9 +44,6 @@ namespace RaceResults.Web.Migrations
                     b.Property<bool>("WantsRaceHq")
                         .HasColumnType("INTEGER");
 
-                    b.Property<bool>("WantsSeated")
-                        .HasColumnType("INTEGER");
-
                     b.Property<bool>("WantsToRunAfter")
                         .HasColumnType("INTEGER");
 
@@ -809,9 +806,6 @@ namespace RaceResults.Web.Migrations
                     b.Property<bool>("DefaultWantsRaceHq")
                         .HasColumnType("INTEGER");
 
-                    b.Property<bool>("DefaultWantsSeated")
-                        .HasColumnType("INTEGER");
-
                     b.Property<bool>("DefaultWantsToRunAfter")
                         .HasColumnType("INTEGER");
 
@@ -884,9 +878,6 @@ namespace RaceResults.Web.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("WantsRaceHq")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("WantsSeated")
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("WantsToRunAfter")

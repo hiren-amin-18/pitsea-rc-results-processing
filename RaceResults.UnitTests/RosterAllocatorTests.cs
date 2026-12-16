@@ -114,20 +114,54 @@ public class RosterAllocatorTests : IDisposable
     }
 
     [Fact]
-    public async Task WantsSeated_PlacedAtNumberCollectionOrOTDRegistration()
+    public async Task NumberCollectionVolunteer_AlsoGetsSecondDuty()
     {
         var alice = await CreateVolunteer("Alice", "Female");
+        var numberCollection = await GetRole("Number Collection");
         var draft = _allocator.Propose(1, new[] {
-            new AllocationCandidate { VolunteerId = alice.Id, WantsSeated = true }
+            new AllocationCandidate { VolunteerId = alice.Id, PreferredRoleId = numberCollection.Id }
         });
-        // Every NC/OTD volunteer also picks up a second duty now — check the primary assignment only.
-        var prop = Assert.Single(draft.Proposals, p => p.Reason != AllocationReason.SecondDuty);
-        Assert.Contains(prop.RoleName, new[] { "Number Collection", "On The Day Registration" });
 
-        // And the second duty should have landed on Water Table / Finish Line / Event Close Down.
+        var prop = Assert.Single(draft.Proposals, p => p.Reason != AllocationReason.SecondDuty);
+        Assert.Equal("Number Collection", prop.RoleName);
+
         var secondDuty = Assert.Single(draft.Proposals, p => p.Reason == AllocationReason.SecondDuty);
         Assert.Equal(alice.Id, secondDuty.VolunteerId);
-        Assert.Contains(secondDuty.RoleName, new[] { "Water Table", "Finish Line Funnel", "Finish Line Results", "Event Close Down" });
+        Assert.Contains(secondDuty.RoleName, new[] { "Water Table", "Finish Line Funnel", "Finish Line Results" });
+    }
+
+    [Fact]
+    public async Task SecondDutyRedistribution_OverflowRotates_RecentCloseDownVolunteersPickFirst()
+    {
+        var courseSetup = await GetRole("Course Setup");
+        var numberCollection = await GetRole("Number Collection");
+        var otd = await GetRole("On The Day Registration");
+        var closeDown = await GetRole("Event Close Down");
+
+        var names = new[] { "CS1", "CS2", "NC1", "NC2", "OTD1", "OTD2", "OTD3", "OTD4" };
+        var roleFor = new[] { courseSetup, courseSetup, numberCollection, numberCollection, otd, otd, otd, otd };
+        var volunteers = new List<Volunteer>();
+        foreach (var name in names) volunteers.Add(await CreateVolunteer(name, "Female"));
+
+        // OTD3 and OTD4 sort last by name, so name-order processing would always leave them in the overflow.
+        // They did Close Down at event 1, so at event 2 they should choose first and avoid it.
+        var otd3 = volunteers.Single(v => v.Name == "OTD3");
+        var otd4 = volunteers.Single(v => v.Name == "OTD4");
+        await SeedHistory(1, otd3.Id, closeDown.Id);
+        await SeedHistory(1, otd4.Id, closeDown.Id);
+
+        var event2 = await CreateExtraEvent(new DateTime(2026, 5, 13));
+        var draft = _allocator.Propose(event2, volunteers
+            .Select((v, i) => new AllocationCandidate { VolunteerId = v.Id, PreferredRoleId = roleFor[i].Id })
+            .ToList());
+
+        var closeDownIds = draft.Proposals
+            .Where(p => p.Reason == AllocationReason.SecondDuty && p.RoleName == "Event Close Down")
+            .Select(p => p.VolunteerId)
+            .ToList();
+        Assert.Equal(2, closeDownIds.Count);
+        Assert.DoesNotContain(otd3.Id, closeDownIds);
+        Assert.DoesNotContain(otd4.Id, closeDownIds);
     }
 
     [Fact]
@@ -245,8 +279,9 @@ public class RosterAllocatorTests : IDisposable
     public async Task ApplyDraft_PersistsAssignments()
     {
         var alice = await CreateVolunteer("Alice", "Female");
+        var numberCollection = await GetRole("Number Collection");
         var draft = _allocator.Propose(1, new[] {
-            new AllocationCandidate { VolunteerId = alice.Id, WantsSeated = true }
+            new AllocationCandidate { VolunteerId = alice.Id, PreferredRoleId = numberCollection.Id }
         });
         Assert.NotEmpty(draft.Proposals);
 
@@ -304,6 +339,25 @@ public class RosterAllocatorTests : IDisposable
         var prop = Assert.Single(draft.Proposals);
         Assert.True(prop.WillRunAfter, "Expected run-after to be honoured.");
         Assert.Contains(prop.RoleName, new[] { "Number Pick Up", "On The Day Registration", "Car Park Marshal" });
+    }
+
+    [Fact]
+    public async Task Bluebell_RunAfterCapacityExhausted_ExtraRunAfterCandidatesStillPlaced()
+    {
+        // Bluebell has 6 run-after slots (Number Pick Up 3, OTD 1, Car Park Marshal 2). A 7th volunteer who
+        // wants to run after must still be placed somewhere, just without running after.
+        var bluebell = await CreateBluebellEvent(new DateTime(2026, 5, 17));
+        var candidates = new List<AllocationCandidate>();
+        for (var i = 1; i <= 7; i++)
+        {
+            candidates.Add(new AllocationCandidate { VolunteerId = (await CreateVolunteer($"Runner{i}", "Female")).Id, WantsToRunAfter = true });
+        }
+
+        var draft = _allocator.Propose(bluebell, candidates);
+
+        Assert.Empty(draft.Report.UnplacedCandidates);
+        Assert.Equal(7, draft.Proposals.Select(p => p.VolunteerId).Distinct().Count());
+        Assert.Equal(6, draft.Proposals.Count(p => p.WillRunAfter));
     }
 
     [Fact]

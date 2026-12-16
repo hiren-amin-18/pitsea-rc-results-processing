@@ -102,7 +102,6 @@
                                 data-runafter="@(v.Volunteer.DefaultWantsToRunAfter ? "1" : "")"
                                 data-nearfinish="@(v.Volunteer.DefaultWantsNearFinish ? "1" : "")"
                                 data-cantwalkfar="@(v.Volunteer.DefaultCantWalkFar ? "1" : "")"
-                                data-seated="@(v.Volunteer.DefaultWantsSeated ? "1" : "")"
                                 data-anyrole="@(v.Volunteer.DefaultAnyRole ? "1" : "")">@v.Volunteer.Name @(v.Volunteer.IsFirstAidTrained ? "(FA)" : "")@assignedMark</option>
                     }
                 </select>
@@ -145,7 +144,7 @@
                         <label class="form-label small">Preferred role</label>
                         <select name="PreferredRoleId" class="form-select form-select-sm">
                             <option value="">-</option>
-                            @foreach (var r in roles) {
+                            @foreach (var r in roles.Where(r => !C2CRoleNames.IsSecondDutyTarget(r))) {
                                 <option value="@r.Id">@r.Name</option>
                             }
                         </select>
@@ -154,7 +153,6 @@
                         <div class="form-check"><input class="form-check-input" type="checkbox" name="WantsToRunAfter" value="true" /><label class="form-check-label small">Wants to run after</label></div>
                         <div class="form-check"><input class="form-check-input" type="checkbox" name="WantsNearFinish" value="true" /><label class="form-check-label small">Near finish</label></div>
                         <div class="form-check"><input class="form-check-input" type="checkbox" name="CantWalkFar" value="true" /><label class="form-check-label small">Can't walk far</label></div>
-                        <div class="form-check"><input class="form-check-input" type="checkbox" name="WantsSeated" value="true" /><label class="form-check-label small">Seated</label></div>
                         <div class="form-check"><input class="form-check-input" type="checkbox" name="AnyRole" value="true" /><label class="form-check-label small">Any role</label></div>
                     </div>
                 </div>
@@ -173,7 +171,6 @@
                     set('WantsToRunAfter', opt.dataset.runafter);
                     set('WantsNearFinish', opt.dataset.nearfinish);
                     set('CantWalkFar', opt.dataset.cantwalkfar);
-                    set('WantsSeated', opt.dataset.seated);
                     set('AnyRole', opt.dataset.anyrole);
                 });
             })();

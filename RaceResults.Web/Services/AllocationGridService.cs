@@ -49,7 +49,6 @@ public class AllocationGridService : IAllocationGridService
                         WantsToRunAfter = record.WantsToRunAfter,
                         WantsNearFinish = record.WantsNearFinish,
                         CantWalkFar = record.CantWalkFar,
-                        WantsSeated = record.WantsSeated,
                         WantsRaceHq = record.WantsRaceHq,
                         AnyRole = record.AnyRole
                     }
@@ -66,7 +65,6 @@ public class AllocationGridService : IAllocationGridService
                     WantsToRunAfter = v.DefaultWantsToRunAfter,
                     WantsNearFinish = v.DefaultWantsNearFinish,
                     CantWalkFar = v.DefaultCantWalkFar,
-                    WantsSeated = v.DefaultWantsSeated,
                     WantsRaceHq = v.DefaultWantsRaceHq,
                     AnyRole = v.DefaultAnyRole
                 }
@@ -93,7 +91,6 @@ public class AllocationGridService : IAllocationGridService
                 WantsToRunAfter = c.WantsToRunAfter,
                 WantsNearFinish = c.WantsNearFinish,
                 CantWalkFar = c.CantWalkFar,
-                WantsSeated = c.WantsSeated,
                 WantsRaceHq = c.WantsRaceHq,
                 AnyRole = c.AnyRole
             });
