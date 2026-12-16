@@ -1066,7 +1066,7 @@ namespace RaceResults.Web.Migrations
                             MinCount = 1,
                             Name = "Number Collection",
                             RequiresFirstAid = false,
-                            RunAfterCapacity = 1,
+                            RunAfterCapacity = 0,
                             SortOrder = 6
                         },
                         new
@@ -1083,20 +1083,20 @@ namespace RaceResults.Web.Migrations
                             MinCount = 4,
                             Name = "On The Day Registration",
                             RequiresFirstAid = false,
-                            RunAfterCapacity = 2,
+                            RunAfterCapacity = 0,
                             SortOrder = 7
                         },
                         new
                         {
                             Id = 8,
                             Category = 1,
-                            DefaultCount = 1,
+                            DefaultCount = 2,
                             EventType = 0,
                             HasEligibilityRestriction = false,
                             IsActive = true,
                             IsGenericPreference = false,
                             IsOptional = false,
-                            MaxCount = 1,
+                            MaxCount = 2,
                             MinCount = 1,
                             Name = "Finish Line Funnel",
                             RequiresFirstAid = false,
@@ -1374,6 +1374,23 @@ namespace RaceResults.Web.Migrations
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
                             SortOrder = 13
+                        },
+                        new
+                        {
+                            Id = 40,
+                            Category = 1,
+                            DefaultCount = 4,
+                            EventType = 0,
+                            HasEligibilityRestriction = false,
+                            IsActive = true,
+                            IsGenericPreference = false,
+                            IsOptional = true,
+                            MaxCount = 4,
+                            MinCount = 0,
+                            Name = "Event Close Down",
+                            RequiresFirstAid = false,
+                            RunAfterCapacity = 0,
+                            SortOrder = 14
                         },
                         new
                         {

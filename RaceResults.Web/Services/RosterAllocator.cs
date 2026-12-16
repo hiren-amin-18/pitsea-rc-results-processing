@@ -37,6 +37,24 @@ public class RosterAllocator : IRosterAllocator
 
         candidates = candidates.DistinctBy(c => c.VolunteerId).ToList();
 
+        // C2C has no role left with RunAfterCapacity > 0 (Course Setup/OTD/NC lost it in the US32 revision).
+        // Leaving WantsToRunAfter set would make CanAssign reject these candidates from every core role, since
+        // it treats "wants run after" as a hard requirement — so it's cleared up front rather than trapping them.
+        if (raceEvent.EventType == EventType.CrownToCrown)
+        {
+            candidates = candidates.Select(c => c.WantsToRunAfter ? new AllocationCandidate
+            {
+                VolunteerId = c.VolunteerId,
+                PreferredRoleId = c.PreferredRoleId,
+                WantsToRunAfter = false,
+                WantsNearFinish = c.WantsNearFinish,
+                CantWalkFar = c.CantWalkFar,
+                WantsSeated = c.WantsSeated,
+                WantsRaceHq = c.WantsRaceHq,
+                AnyRole = c.AnyRole
+            } : c).ToList();
+        }
+
         var volunteers = db.Volunteers
             .Where(v => candidates.Select(c => c.VolunteerId).Contains(v.Id))
             .ToDictionary(v => v.Id);
@@ -89,24 +107,27 @@ public class RosterAllocator : IRosterAllocator
         // Generic-preference sentinels (e.g. "Marshal (any point)") are never physical slots.
         var genericPrefRoleIds = roles.Where(r => r.IsGenericPreference).Select(r => r.Id).ToHashSet();
 
-        // Optional roles are deferred until after all mandatory minimums are met.
-        var optionalRoles = roles.Where(r => r.IsOptional && !r.IsGenericPreference).ToList();
-
-        // C2C only: non-runners at OTD Registration / Number Collection dual-cover the finish line.
-        // Those slots are reserved and excluded from normal passes so dual assignment fills them.
-        var finishLineRoles = raceEvent.EventType == EventType.CrownToCrown
-            ? roles.Where(r => r.Name is "Finish Line Funnel" or "Finish Line Results").ToList()
+        // C2C only: Course Setup / On The Day Registration / Number Collection volunteers no longer run the
+        // race, so every one of them picks up a second duty covering Water Table, Finish Line Funnel, Finish
+        // Line Results, or (overflow) Event Close Down. Those four roles' slots are reserved and excluded from
+        // normal passes so the second-duty redistribution fills them exclusively.
+        var dualDutyRoles = raceEvent.EventType == EventType.CrownToCrown
+            ? roles.Where(r => r.Name is "Water Table" or "Finish Line Funnel" or "Finish Line Results" or "Event Close Down").ToList()
             : new List<VolunteerRole>();
-        var finishLineRoleIds = finishLineRoles.Select(r => r.Id).ToHashSet();
-        var otdNcRoleIds = raceEvent.EventType == EventType.CrownToCrown
-            ? roles.Where(r => r.Name is "On The Day Registration" or "Number Collection")
+        var dualDutyRoleIds = dualDutyRoles.Select(r => r.Id).ToHashSet();
+        var secondDutySourceRoleIds = raceEvent.EventType == EventType.CrownToCrown
+            ? roles.Where(r => r.Name is "Course Setup" or "On The Day Registration" or "Number Collection")
                    .Select(r => r.Id).ToHashSet()
             : new HashSet<int>();
 
+        // Optional roles are deferred until after all mandatory minimums are met. Dual-duty reserved roles
+        // (e.g. Event Close Down) are excluded even though some are also marked optional.
+        var optionalRoles = roles.Where(r => r.IsOptional && !r.IsGenericPreference && !dualDutyRoleIds.Contains(r.Id)).ToList();
+
         // Core: mandatory roles that receive volunteers in passes 1–7.
-        // Excludes optional, generic-preference sentinels, and finish-line reserved slots.
+        // Excludes optional, generic-preference sentinels, and the dual-duty reserved slots.
         var coreRoles = roles
-            .Where(r => !r.IsOptional && !r.IsGenericPreference && !finishLineRoleIds.Contains(r.Id))
+            .Where(r => !r.IsOptional && !r.IsGenericPreference && !dualDutyRoleIds.Contains(r.Id))
             .ToList();
 
         // ---------- Slots ----------
@@ -364,52 +385,66 @@ public class RosterAllocator : IRosterAllocator
             Place(cand, role, AllocationReason.Fill, willRunAfter);
         }
 
-        // ---------- 7b. Finish line dual assignment (C2C only) ----------
-        // Non-runners already placed at OTD Registration or Number Collection are additionally assigned
-        // to cover Finish Line Funnel / Finish Line Results (minimum 3 across both roles).
-        // These volunteers keep their primary OTD/NC assignment; this only adds a second entry.
-        if (finishLineRoles.Count > 0)
+        // ---------- 7b. Second-duty redistribution (C2C only) ----------
+        // Everyone placed at Course Setup, On The Day Registration or Number Collection no longer runs the
+        // race, so each of them is additionally assigned a second duty: Water Table / Finish Line Funnel /
+        // Finish Line Results, picking whichever they've done least recently this season (fairness rotation,
+        // same tie-break as the season Mix-up pass). Event Close Down only takes the overflow once those
+        // three are full. These volunteers keep their primary Course Setup/OTD/NC assignment; this only adds
+        // a second entry.
+        if (dualDutyRoles.Count > 0)
         {
-            var otdNcNonRunners = draft.Proposals
-                .Where(p => otdNcRoleIds.Contains(p.VolunteerRoleId) && !p.WillRunAfter)
+            var primaryDualDutyRoles = dualDutyRoles.Where(r => r.Name != "Event Close Down").ToList();
+            var overflowRole = dualDutyRoles.FirstOrDefault(r => r.Name == "Event Close Down");
+
+            var secondDutyCandidates = draft.Proposals
+                .Where(p => secondDutySourceRoleIds.Contains(p.VolunteerRoleId))
+                .OrderBy(p => p.VolunteerName)
                 .ToList();
 
             int dualAssigned = 0;
-            foreach (var flRole in finishLineRoles)
+            foreach (var pick in secondDutyCandidates)
             {
-                var picks = otdNcNonRunners.Take(slots[flRole.Id]).ToList();
-                foreach (var pick in picks)
+                if (!candidatesById.TryGetValue(pick.VolunteerId, out var cand)) continue;
+
+                var role = primaryDualDutyRoles
+                    .Where(r => slots[r.Id] > 0 && EligibleIgnoringSlots(cand, r))
+                    .OrderBy(r => MostRecentInRole(pick.VolunteerId, r))
+                    .ThenBy(r => r.SortOrder)
+                    .FirstOrDefault();
+                if (role is null && overflowRole is not null && slots[overflowRole.Id] > 0 && EligibleIgnoringSlots(cand, overflowRole))
                 {
-                    if (!candidatesById.TryGetValue(pick.VolunteerId, out var cand)) continue;
-                    draft.Proposals.Add(new ProposedAssignment
-                    {
-                        VolunteerId = pick.VolunteerId,
-                        VolunteerName = pick.VolunteerName,
-                        VolunteerRoleId = flRole.Id,
-                        RoleName = flRole.Name,
-                        Category = flRole.Category,
-                        WillRunAfter = false,
-                        Reason = AllocationReason.FinishLine,
-                        PreferredRoleId = cand.PreferredRoleId,
-                        WantsToRunAfter = cand.WantsToRunAfter,
-                        WantsNearFinish = cand.WantsNearFinish,
-                        CantWalkFar = cand.CantWalkFar,
-                        WantsSeated = cand.WantsSeated,
-                        WantsRaceHq = cand.WantsRaceHq,
-                        AnyRole = cand.AnyRole
-                    });
-                    slots[flRole.Id]--;
-                    dualAssigned++;
+                    role = overflowRole;
                 }
-                otdNcNonRunners = otdNcNonRunners.Skip(picks.Count).ToList();
+                if (role is null) continue;
+
+                draft.Proposals.Add(new ProposedAssignment
+                {
+                    VolunteerId = pick.VolunteerId,
+                    VolunteerName = pick.VolunteerName,
+                    VolunteerRoleId = role.Id,
+                    RoleName = role.Name,
+                    Category = role.Category,
+                    WillRunAfter = false,
+                    Reason = AllocationReason.SecondDuty,
+                    PreferredRoleId = cand.PreferredRoleId,
+                    WantsToRunAfter = cand.WantsToRunAfter,
+                    WantsNearFinish = cand.WantsNearFinish,
+                    CantWalkFar = cand.CantWalkFar,
+                    WantsSeated = cand.WantsSeated,
+                    WantsRaceHq = cand.WantsRaceHq,
+                    AnyRole = cand.AnyRole
+                });
+                slots[role.Id]--;
+                dualAssigned++;
             }
 
-            int flMinTotal = finishLineRoles.Sum(r => r.MinCount);
-            if (dualAssigned < flMinTotal)
+            int neededTotal = Math.Min(secondDutyCandidates.Count, dualDutyRoles.Sum(r => r.DefaultCount));
+            if (dualAssigned < neededTotal)
             {
                 draft.Report.Notes.Add(
-                    $"Finish line dual assignment: only {dualAssigned}/{flMinTotal} minimum finish-line slots covered " +
-                    "from OTD Registration/Number Collection non-runners. Consider moving a non-runner into OTD/NC.");
+                    $"Second-duty redistribution: only {dualAssigned}/{neededTotal} of the Course Setup/OTD/NC " +
+                    "volunteers could be placed in Water Table, Finish Line, or Event Close Down. Consider raising a role's slot count.");
             }
         }
 

@@ -39,17 +39,17 @@
                 RaceResults.Web.Models.AllocationReason.Preference       => "Preference",
                 RaceResults.Web.Models.AllocationReason.Mix              => "Mix",
                 RaceResults.Web.Models.AllocationReason.Fill             => "Fill",
-                RaceResults.Web.Models.AllocationReason.FinishLine       => "Finish line (also OTD/NC)",
+                RaceResults.Web.Models.AllocationReason.SecondDuty       => "Second duty (also Course Setup/OTD/NC)",
                 _ => p.Reason.ToString()
             };
-            var isFinishLine = p.Reason == RaceResults.Web.Models.AllocationReason.FinishLine;
-            <tr class="@(isFinishLine ? "table-info" : null)">
+            var isSecondDuty = p.Reason == RaceResults.Web.Models.AllocationReason.SecondDuty;
+            <tr class="@(isSecondDuty ? "table-info" : null)">
                 <td class="text-center"><input type="checkbox" class="proposal-tick" name="includeIndexes" value="@originalIndex" checked /></td>
                 <td>@p.VolunteerName</td>
                 <td>@p.RoleName</td>
                 <td>@p.Category</td>
                 <td>@(p.WillRunAfter ? "Yes" : "")</td>
-                <td><span class="badge @(isFinishLine ? "bg-info text-dark" : "bg-light text-dark border")">@reasonLabel</span></td>
+                <td><span class="badge @(isSecondDuty ? "bg-info text-dark" : "bg-light text-dark border")">@reasonLabel</span></td>
             </tr>
         }
         </tbody>

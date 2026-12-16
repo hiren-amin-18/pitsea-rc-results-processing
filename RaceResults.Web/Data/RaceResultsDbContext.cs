@@ -281,7 +281,7 @@ public class RaceResultsDbContext : DbContext
         return clubs;
     }
 
-    /// <summary>Seeds the 23 Crown to Crown volunteer roles (US28). Bluebell 5 is seeded by a later story.</summary>
+    /// <summary>Seeds the 24 Crown to Crown volunteer roles (US28). Bluebell 5 is seeded by a later story.</summary>
     private static VolunteerRole[] SeedC2CRoles()
     {
         VolunteerRole R(int id, RoleCategory cat, string name, int def, int min, int max,
@@ -312,10 +312,13 @@ public class RaceResultsDbContext : DbContext
             R(2,  RoleCategory.Leadership, "Shadow Lead",            1, 0, 1, optional: true),
             R(3,  RoleCategory.Leadership, "Results",                1, 1, 1, restricted: true),
             R(4,  RoleCategory.FinishArea, "Timekeeping",            2, 2, 2),
+            // Course Setup, Number Collection and On The Day Registration no longer let a volunteer run the
+            // race (RunAfterCapacity removed); instead every volunteer in these three roles picks up a second
+            // duty covering Water Table/Finish Line Funnel/Finish Line Results/Event Close Down (US32 revision).
             R(5,  RoleCategory.FinishArea, "Course Setup",           2, 2, 2),
-            R(6,  RoleCategory.FinishArea, "Number Collection",      2, 1, 2, runAfter: 1),
-            R(7,  RoleCategory.FinishArea, "On The Day Registration",4, 4, 4, runAfter: 2),
-            R(8,  RoleCategory.FinishArea, "Finish Line Funnel",     1, 1, 1),
+            R(6,  RoleCategory.FinishArea, "Number Collection",      2, 1, 2),
+            R(7,  RoleCategory.FinishArea, "On The Day Registration",4, 4, 4),
+            R(8,  RoleCategory.FinishArea, "Finish Line Funnel",     2, 1, 2),
             R(9,  RoleCategory.FinishArea, "Finish Line Results",    2, 2, 2),
             R(10, RoleCategory.FinishArea, "First Aid and Prizes",   1, 1, 1, firstAid: true),
             R(11, RoleCategory.FinishArea, "Tail Runners",           2, 2, 2),
@@ -335,6 +338,12 @@ public class RaceResultsDbContext : DbContext
             // The allocator places volunteers who select this into any open marshal point.
             R(39, RoleCategory.Course,     "Marshal (any point)",    0, 0, 0,
                 genericPreference: true, sortOrder: 13),
+            // Pure overflow: helps the run director put equipment back in the lockup while runners are out on
+            // the course. No minimum (MinCount 0) - only filled with whoever's left over from the Course
+            // Setup/OTD/NC second-duty redistribution once Water Table/Finish Line Funnel/Finish Line Results
+            // are covered. DefaultCount is the allocator's real usable capacity, so it's set to 4 (not 0).
+            R(40, RoleCategory.FinishArea, "Event Close Down",       4, 0, 4,
+                optional: true, sortOrder: 14),
         };
     }
 

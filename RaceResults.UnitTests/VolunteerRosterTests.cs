@@ -183,12 +183,12 @@ public class VolunteerRosterTests : IDisposable
     // ---------- Role catalogue (seed verified) ----------
 
     [Fact]
-    public void Seed_Has24C2CRoles_AcrossThreeCategories()
+    public void Seed_Has25C2CRoles_AcrossThreeCategories()
     {
         var roles = _roleService.GetRoles(EventType.CrownToCrown);
-        Assert.Equal(24, roles.Count);
+        Assert.Equal(25, roles.Count);
         Assert.Equal(3, roles.Count(r => r.Category == RoleCategory.Leadership));
-        Assert.Equal(10, roles.Count(r => r.Category == RoleCategory.FinishArea));
+        Assert.Equal(11, roles.Count(r => r.Category == RoleCategory.FinishArea));
         Assert.Equal(11, roles.Count(r => r.Category == RoleCategory.Course));
     }
 
@@ -201,14 +201,21 @@ public class VolunteerRosterTests : IDisposable
         Assert.True(roles.Single(r => r.Name == "First Aid and Prizes").RequiresFirstAid);
         Assert.True(roles.Single(r => r.Name == "First Aid On Course").RequiresFirstAid);
 
+        // Course Setup / On The Day Registration / Number Collection no longer run after (US32 revision);
+        // they pick up a second duty instead (see RosterAllocatorTests).
         var numberCollection = roles.Single(r => r.Name == "Number Collection");
-        Assert.Equal(1, numberCollection.RunAfterCapacity);
+        Assert.Equal(0, numberCollection.RunAfterCapacity);
         Assert.Equal(1, numberCollection.MinCount);
         Assert.Equal(2, numberCollection.MaxCount);
 
         var otd = roles.Single(r => r.Name == "On The Day Registration");
-        Assert.Equal(2, otd.RunAfterCapacity);
+        Assert.Equal(0, otd.RunAfterCapacity);
         Assert.Equal(4, otd.DefaultCount);
+
+        var closeDown = roles.Single(r => r.Name == "Event Close Down");
+        Assert.True(closeDown.IsOptional);
+        Assert.Equal(0, closeDown.MinCount);
+        Assert.Equal(4, closeDown.DefaultCount);
     }
 
     [Fact]
