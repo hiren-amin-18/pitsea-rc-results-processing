@@ -37,17 +37,22 @@ namespace RaceResults.Web.Migrations
                     value: tier);
             }
 
-            // Backfill: an existing target/overflow assignment for someone who also has a source-role assignment
-            // at the same event was a second duty, not a double-booking.
+            // Backfill (same rules as SecondDutyReconciler): someone who also turned up for a source role at the same
+            // event has a second duty — their earliest target/overflow row; any further one stays a double-booking.
             migrationBuilder.Sql(@"
 UPDATE VolunteerAssignments
 SET IsSecondDuty = 1
-WHERE VolunteerRoleId IN (SELECT Id FROM VolunteerRoles WHERE SecondDutyRole IN (2, 3))
+WHERE Id IN (
+      SELECT MIN(r.Id) FROM VolunteerAssignments r
+      JOIN VolunteerRoles rr ON rr.Id = r.VolunteerRoleId
+      WHERE rr.SecondDutyRole IN (2, 3)
+      GROUP BY r.EventId, r.VolunteerId)
   AND EXISTS (
       SELECT 1 FROM VolunteerAssignments src
       JOIN VolunteerRoles sr ON sr.Id = src.VolunteerRoleId
       WHERE src.EventId = VolunteerAssignments.EventId
         AND src.VolunteerId = VolunteerAssignments.VolunteerId
+        AND src.IsNoShow = 0
         AND sr.SecondDutyRole = 1);");
         }
 

@@ -5,8 +5,8 @@ using RaceResults.Web.Models;
 namespace RaceResults.Web.Services;
 
 /// <summary>Keeps <see cref="VolunteerAssignment.IsSecondDuty"/> in step with the roster (US32 revision). A volunteer
-/// has a second duty at an event only while they also hold a source role there (C2C: Course Setup / OTD / Number
-/// Collection), and only one of their reserved-role rows (Water Table / Finish Line / Event Close Down) is the second
+/// has a second duty at an event only while they also hold a source role there that they turned up for
+/// (C2C: Course Setup / OTD / Number Collection), and only one of their reserved-role rows (Water Table / Finish Line / Event Close Down) is the second
 /// duty; any further reserved-role row is an ordinary double-booking. Run after any change that adds, removes, or
 /// moves an assignment, so removing or editing the primary role can't leave an orphaned second duty behind.</summary>
 public static class SecondDutyReconciler
@@ -23,7 +23,8 @@ public static class SecondDutyReconciler
 
         foreach (var group in rows.GroupBy(a => a.VolunteerId))
         {
-            var hasSource = group.Any(a => a.VolunteerRole!.SecondDutyRole == SecondDutyRole.Source);
+            // A no-show source role doesn't count: if they missed Course Setup but did Water Table, that's their only duty.
+            var hasSource = group.Any(a => a.VolunteerRole!.SecondDutyRole == SecondDutyRole.Source && !a.IsNoShow);
             // Keep whichever row is already the second duty; otherwise the earliest reserved-role row.
             var secondDuty = hasSource
                 ? group.Where(a => a.VolunteerRole!.IsReservedForSecondDuty)

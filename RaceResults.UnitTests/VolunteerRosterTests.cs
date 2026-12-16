@@ -424,6 +424,53 @@ public class VolunteerRosterTests : IDisposable
     }
 
     [Fact]
+    public async Task AddingPrimaryAfterReservedRole_NoDoubleBookingWarning()
+    {
+        var alice = await CreateVolunteerAsync("Alice", "Female");
+        var water = (await GetRoleAsync("Water Table")).Id;
+        var funnel = (await GetRoleAsync("Finish Line Funnel")).Id;
+        await _rosterService.AddAssignmentAsync(new VolunteerAssignmentInput
+        { EventId = 1, VolunteerId = alice.Id, VolunteerRoleId = water });
+
+        var primary = await _rosterService.AddAssignmentAsync(new VolunteerAssignmentInput
+        { EventId = 1, VolunteerId = alice.Id, VolunteerRoleId = (await GetRoleAsync("Course Setup")).Id });
+
+        Assert.True(primary.Success);
+        Assert.Empty(primary.Warnings);
+        using (var db = _factory.CreateDbContext())
+            Assert.True(db.VolunteerAssignments.Single(a => a.VolunteerRoleId == water).IsSecondDuty);
+        Assert.DoesNotContain(alice.Id, _rosterService.GetRoster(1).DoubleBookedVolunteerIds);
+
+        // With two reserved rows already, adding the primary still warns about the one that isn't the second duty.
+        var bob = await CreateVolunteerAsync("Bob", "Male");
+        await _rosterService.AddAssignmentAsync(new VolunteerAssignmentInput { EventId = 1, VolunteerId = bob.Id, VolunteerRoleId = water });
+        await _rosterService.AddAssignmentAsync(new VolunteerAssignmentInput { EventId = 1, VolunteerId = bob.Id, VolunteerRoleId = funnel });
+        var bobPrimary = await _rosterService.AddAssignmentAsync(new VolunteerAssignmentInput
+        { EventId = 1, VolunteerId = bob.Id, VolunteerRoleId = (await GetRoleAsync("Number Collection")).Id });
+        var warning = Assert.Single(bobPrimary.Warnings);
+        Assert.Contains("Finish Line Funnel", warning);
+        Assert.DoesNotContain("Water Table", warning);
+    }
+
+    [Fact]
+    public async Task NoShowOnPrimary_SecondDutyBecomesOnlyDuty_AndBackAgain()
+    {
+        var (volunteerId, primaryId, secondId) = await AddSourceWithSecondDutyAsync("Alice");
+        var stats = new VolunteerStatsService(_factory);
+
+        await _rosterService.SetNoShowAsync(primaryId, true);
+        using (var db = _factory.CreateDbContext())
+            Assert.False(db.VolunteerAssignments.Single(a => a.Id == secondId).IsSecondDuty);
+        // She still counts for the event through Water Table.
+        Assert.Equal(1, Assert.Single(stats.GetSeasonStats(2026).VolunteerProfiles).Assignments);
+
+        await _rosterService.SetNoShowAsync(primaryId, false);
+        using (var db = _factory.CreateDbContext())
+            Assert.True(db.VolunteerAssignments.Single(a => a.Id == secondId).IsSecondDuty);
+        Assert.Equal(1, Assert.Single(stats.GetSeasonStats(2026).VolunteerProfiles, p => p.VolunteerId == volunteerId).Assignments);
+    }
+
+    [Fact]
     public async Task CopyRoster_SecondDutyWithoutItsPrimary_IsUnflagged()
     {
         await AddSourceWithSecondDutyAsync("Alice");
@@ -906,6 +953,23 @@ public class VolunteerRosterTests : IDisposable
         // XLSX is a zip — first two bytes are PK
         Assert.Equal((byte)'P', bytes[0]);
         Assert.Equal((byte)'K', bytes[1]);
+    }
+
+    [Fact]
+    public async Task ExportExcel_MarksSecondDuty()
+    {
+        await AddSourceWithSecondDutyAsync("Alice");
+
+        using var stream = new MemoryStream(_exportService.ExportExcel(1));
+        using var workbook = new ClosedXML.Excel.XLWorkbook(stream);
+        var sheet = workbook.Worksheet(1);
+        Assert.Equal("Second Duty?", sheet.Cell(5, 9).GetString());
+        Assert.Equal("Note", sheet.Cell(5, 10).GetString());
+        Assert.Equal("1 assignment(s) (+1 second duty) across 1 volunteer(s)", sheet.Cell(3, 1).GetString());
+
+        var rows = sheet.RowsUsed().Where(r => r.RowNumber() > 5 && r.Cell(4).GetString() == "Alice").ToList();
+        Assert.Equal("Yes", rows.Single(r => r.Cell(2).GetString() == "Water Table").Cell(9).GetString());
+        Assert.Equal("", rows.Single(r => r.Cell(2).GetString() == "Course Setup").Cell(9).GetString());
     }
 
     [Fact]

@@ -274,6 +274,8 @@ public class VolunteerRosterService : IVolunteerRosterService
         if (assignment is null) return OperationResult.Fail(new[] { "Assignment not found." });
         assignment.IsNoShow = isNoShow;
         await db.SaveChangesAsync();
+        // A no-show on the primary role means any second duty becomes their only duty, and vice versa.
+        await SecondDutyReconciler.ReconcileAsync(db, assignment.EventId, new[] { assignment.VolunteerId });
         var name = assignment.Volunteer?.Name ?? "Volunteer";
         return OperationResult.Ok(isNoShow
             ? $"{name} marked as a no-show — excluded from stats and ballot entries."
@@ -419,17 +421,32 @@ public class VolunteerRosterService : IVolunteerRosterService
         // assignment (Course Setup / OTD / NC) at the same event is a second duty, not a double-booking.
         var otherAssignments = await db.VolunteerAssignments
             .Where(a => a.EventId == input.EventId && a.VolunteerId == volunteer.Id && (existingId == null || a.Id != existingId.Value))
-            .Select(a => new { RoleName = a.VolunteerRole!.Name, RoleTier = a.VolunteerRole!.SecondDutyRole, a.IsSecondDuty })
+            .Select(a => new { a.Id, RoleName = a.VolunteerRole!.Name, RoleTier = a.VolunteerRole!.SecondDutyRole, a.IsSecondDuty, a.IsNoShow })
             .ToListAsync();
+        bool IsReserved(SecondDutyRole tier) => tier is SecondDutyRole.Target or SecondDutyRole.Overflow;
+        // A no-show source role doesn't count: they weren't there to do it (same rule as SecondDutyReconciler).
+        var otherHasSource = otherAssignments.Any(a => a.RoleTier == SecondDutyRole.Source && !a.IsNoShow);
+
         // Only one second duty per volunteer per event; a further reserved-role row is an ordinary double-booking.
         var isSecondDuty = role.IsReservedForSecondDuty
-            && otherAssignments.Any(a => a.RoleTier == SecondDutyRole.Source)
+            && otherHasSource
             && !otherAssignments.Any(a => a.IsSecondDuty);
 
+        // Adding the source role itself (e.g. Course Setup after Water Table) turns one existing reserved-role row
+        // into the second duty, so that row isn't a double-booking either.
+        var becomesSecondDutyId = role.SecondDutyRole == SecondDutyRole.Source && !otherHasSource
+            ? otherAssignments.Where(a => IsReserved(a.RoleTier))
+                .OrderByDescending(a => a.IsSecondDuty).ThenBy(a => a.Id)
+                .Select(a => (int?)a.Id).FirstOrDefault()
+            : null;
+
         // Double-booking warning (not an error).
-        if (!isSecondDuty && otherAssignments.Count > 0)
+        var clashes = isSecondDuty
+            ? new List<string>()
+            : otherAssignments.Where(a => a.Id != becomesSecondDutyId).Select(a => a.RoleName).ToList();
+        if (clashes.Count > 0)
         {
-            warnings.Add($"'{volunteer.Name}' is also assigned to: {string.Join(", ", otherAssignments.Select(a => a.RoleName))} at this event.");
+            warnings.Add($"'{volunteer.Name}' is also assigned to: {string.Join(", ", clashes)} at this event.");
         }
 
         return new ValidationOutcome(errors, warnings, isSecondDuty);
