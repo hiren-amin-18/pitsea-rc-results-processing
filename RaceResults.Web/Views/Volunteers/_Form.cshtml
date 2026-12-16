@@ -66,7 +66,7 @@
                 <label asp-for="DefaultPreferredRoleId" class="form-label small">Usual preferred role</label>
                 <select asp-for="DefaultPreferredRoleId" class="form-select form-select-sm">
                     <option value="">-</option>
-                    @foreach (var r in allRoles.Where(r => !RaceResults.Web.Models.C2CRoleNames.IsSecondDutyTarget(r)))
+                    @foreach (var r in allRoles.Where(r => !r.IsReservedForSecondDuty))
                     {
                         <option value="@r.Id">@(r.EventType == RaceResults.Web.Models.EventType.Bluebell5 ? "Bluebell - " : "C2C - ")@r.Name</option>
                     }

@@ -862,6 +862,9 @@ namespace RaceResults.Web.Migrations
                     b.Property<bool>("IsNoShow")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsSecondDuty")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Note")
                         .HasColumnType("TEXT");
 
@@ -945,6 +948,9 @@ namespace RaceResults.Web.Migrations
                     b.Property<int>("RunAfterCapacity")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("SecondDutyRole")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("INTEGER");
 
@@ -973,6 +979,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Lead",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 1
                         },
                         new
@@ -990,6 +997,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Shadow Lead",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 2
                         },
                         new
@@ -1007,6 +1015,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Results",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 3
                         },
                         new
@@ -1024,6 +1033,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Timekeeping",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 4
                         },
                         new
@@ -1041,6 +1051,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Course Setup",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 1,
                             SortOrder = 5
                         },
                         new
@@ -1058,6 +1069,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Number Collection",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 1,
                             SortOrder = 6
                         },
                         new
@@ -1075,6 +1087,7 @@ namespace RaceResults.Web.Migrations
                             Name = "On The Day Registration",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 1,
                             SortOrder = 7
                         },
                         new
@@ -1092,6 +1105,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Finish Line Funnel",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 2,
                             SortOrder = 8
                         },
                         new
@@ -1109,6 +1123,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Finish Line Results",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 2,
                             SortOrder = 9
                         },
                         new
@@ -1126,6 +1141,7 @@ namespace RaceResults.Web.Migrations
                             Name = "First Aid and Prizes",
                             RequiresFirstAid = true,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 10
                         },
                         new
@@ -1143,6 +1159,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Tail Runners",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 11
                         },
                         new
@@ -1160,6 +1177,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Photographer",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 12
                         },
                         new
@@ -1177,6 +1195,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Water Table",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 2,
                             SortOrder = 13
                         },
                         new
@@ -1194,6 +1213,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Marshal Point 1",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 14
                         },
                         new
@@ -1211,6 +1231,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Marshal Point 2",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 15
                         },
                         new
@@ -1228,6 +1249,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Marshal Point 3",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 16
                         },
                         new
@@ -1245,6 +1267,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Marshal Point 4",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 17
                         },
                         new
@@ -1262,6 +1285,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Marshal Point 5",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 18
                         },
                         new
@@ -1279,6 +1303,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Marshal Point 5a",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 19
                         },
                         new
@@ -1296,6 +1321,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Marshal Point 6",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 20
                         },
                         new
@@ -1313,6 +1339,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Marshal Point 7",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 21
                         },
                         new
@@ -1330,6 +1357,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Metal Gate",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 22
                         },
                         new
@@ -1347,6 +1375,7 @@ namespace RaceResults.Web.Migrations
                             Name = "First Aid On Course",
                             RequiresFirstAid = true,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 23
                         },
                         new
@@ -1364,6 +1393,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Marshal (any point)",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 13
                         },
                         new
@@ -1381,6 +1411,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Event Close Down",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 3,
                             SortOrder = 14
                         },
                         new
@@ -1398,6 +1429,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Number Pick Up",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 3,
+                            SecondDutyRole = 0,
                             SortOrder = 24
                         },
                         new
@@ -1415,6 +1447,7 @@ namespace RaceResults.Web.Migrations
                             Name = "On The Day Registration",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 1,
+                            SecondDutyRole = 0,
                             SortOrder = 25
                         },
                         new
@@ -1432,6 +1465,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Refreshments",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 26
                         },
                         new
@@ -1449,6 +1483,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Bag Drop",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 27
                         },
                         new
@@ -1466,6 +1501,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Car Park Marshal",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 2,
+                            SecondDutyRole = 0,
                             SortOrder = 28
                         },
                         new
@@ -1483,6 +1519,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Lead",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 29
                         },
                         new
@@ -1500,6 +1537,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Results",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 30
                         },
                         new
@@ -1517,6 +1555,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Timekeeping",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 31
                         },
                         new
@@ -1534,6 +1573,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Finish Line Funnel",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 32
                         },
                         new
@@ -1551,6 +1591,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Finish Line Results",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 33
                         },
                         new
@@ -1568,6 +1609,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Tail Walker",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 34
                         },
                         new
@@ -1585,6 +1627,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Water Table",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 35
                         },
                         new
@@ -1602,6 +1645,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Photographer",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 36
                         },
                         new
@@ -1619,6 +1663,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Finish Help",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 37
                         },
                         new
@@ -1636,6 +1681,7 @@ namespace RaceResults.Web.Migrations
                             Name = "Van Driver",
                             RequiresFirstAid = false,
                             RunAfterCapacity = 0,
+                            SecondDutyRole = 0,
                             SortOrder = 38
                         });
                 });

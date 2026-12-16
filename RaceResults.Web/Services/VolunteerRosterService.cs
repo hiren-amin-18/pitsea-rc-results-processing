@@ -54,7 +54,9 @@ public class VolunteerRosterService : IVolunteerRosterService
                 .ToList();
         }
 
+        // Second duties sit alongside a primary role by design, so they don't make anyone double-booked.
         var doubleBooked = assignments
+            .Where(a => !a.IsSecondDuty)
             .GroupBy(a => a.VolunteerId)
             .Where(g => g.Count() > 1)
             .Select(g => g.Key)
@@ -106,6 +108,7 @@ public class VolunteerRosterService : IVolunteerRosterService
             VolunteerId = input.VolunteerId,
             VolunteerRoleId = input.VolunteerRoleId,
             WillRunAfter = input.WillRunAfter,
+            IsSecondDuty = validation.IsSecondDuty,
             Note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim(),
             PreferredRoleId = input.PreferredRoleId,
             WantsToRunAfter = input.WantsToRunAfter,
@@ -236,6 +239,7 @@ public class VolunteerRosterService : IVolunteerRosterService
 
         assignment.VolunteerRoleId = input.VolunteerRoleId;
         assignment.WillRunAfter = input.WillRunAfter;
+        assignment.IsSecondDuty = validation.IsSecondDuty;
         assignment.Note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
         // Per-event preferences are deliberately untouched (US36 AC4).
         await db.SaveChangesAsync();
@@ -343,7 +347,9 @@ public class VolunteerRosterService : IVolunteerRosterService
                 EventId = target.Id,
                 VolunteerId = src.VolunteerId,
                 VolunteerRoleId = src.VolunteerRoleId,
-                WillRunAfter = src.WillRunAfter,
+                // Run-after only carries over where the role still allows it (e.g. C2C Course Setup/OTD/NC no longer do).
+                WillRunAfter = src.WillRunAfter && src.VolunteerRole.RunAfterCapacity > 0,
+                IsSecondDuty = src.IsSecondDuty,
                 Note = src.Note
                 // Preferences are NOT carried — they are per-event sentiments.
             });
@@ -355,7 +361,7 @@ public class VolunteerRosterService : IVolunteerRosterService
         return result;
     }
 
-    private record ValidationOutcome(List<string> Errors, List<string> Warnings);
+    private record ValidationOutcome(List<string> Errors, List<string> Warnings, bool IsSecondDuty);
 
     private async Task<ValidationOutcome> ValidateAssignmentAsync(RaceResultsDbContext db, VolunteerAssignmentInput input, int? existingId)
     {
@@ -363,14 +369,14 @@ public class VolunteerRosterService : IVolunteerRosterService
         var warnings = new List<string>();
 
         var raceEvent = await db.Events.FirstOrDefaultAsync(e => e.Id == input.EventId);
-        if (raceEvent is null) { errors.Add("Event not found."); return new ValidationOutcome(errors, warnings); }
+        if (raceEvent is null) { errors.Add("Event not found."); return new ValidationOutcome(errors, warnings, false); }
 
         var volunteer = await db.Volunteers.FirstOrDefaultAsync(v => v.Id == input.VolunteerId);
-        if (volunteer is null) { errors.Add("Volunteer not found."); return new ValidationOutcome(errors, warnings); }
+        if (volunteer is null) { errors.Add("Volunteer not found."); return new ValidationOutcome(errors, warnings, false); }
         if (!volunteer.IsActive) errors.Add($"Volunteer '{volunteer.Name}' is deactivated.");
 
         var role = await db.VolunteerRoles.FirstOrDefaultAsync(r => r.Id == input.VolunteerRoleId);
-        if (role is null) { errors.Add("Role not found."); return new ValidationOutcome(errors, warnings); }
+        if (role is null) { errors.Add("Role not found."); return new ValidationOutcome(errors, warnings, false); }
         if (!role.IsActive) errors.Add($"Role '{role.Name}' is retired.");
         if (role.EventType != raceEvent.EventType) errors.Add($"Role '{role.Name}' does not apply to this event type.");
 
@@ -402,16 +408,21 @@ public class VolunteerRosterService : IVolunteerRosterService
                 errors.Add($"'{role.Name}' has run-after capacity {role.RunAfterCapacity} (would be exceeded).");
         }
 
-        // Double-booking warning (not an error).
-        var alreadyAssigned = await db.VolunteerAssignments
+        // A reserved second-duty role (Water Table / Finish Line / Event Close Down) alongside a source-role
+        // assignment (Course Setup / OTD / NC) at the same event is a second duty, not a double-booking.
+        var otherAssignments = await db.VolunteerAssignments
             .Where(a => a.EventId == input.EventId && a.VolunteerId == volunteer.Id && (existingId == null || a.Id != existingId.Value))
-            .Select(a => a.VolunteerRole!.Name)
+            .Select(a => new { RoleName = a.VolunteerRole!.Name, RoleTier = a.VolunteerRole!.SecondDutyRole, a.IsSecondDuty })
             .ToListAsync();
-        if (alreadyAssigned.Count > 0)
+        var isSecondDuty = role.IsReservedForSecondDuty
+            && otherAssignments.Any(a => a.RoleTier == SecondDutyRole.Source && !a.IsSecondDuty);
+
+        // Double-booking warning (not an error).
+        if (!isSecondDuty && otherAssignments.Count > 0)
         {
-            warnings.Add($"'{volunteer.Name}' is also assigned to: {string.Join(", ", alreadyAssigned)} at this event.");
+            warnings.Add($"'{volunteer.Name}' is also assigned to: {string.Join(", ", otherAssignments.Select(a => a.RoleName))} at this event.");
         }
 
-        return new ValidationOutcome(errors, warnings);
+        return new ValidationOutcome(errors, warnings, isSecondDuty);
     }
 }

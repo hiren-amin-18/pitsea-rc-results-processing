@@ -81,14 +81,34 @@ public class VolunteerStatsTests : IDisposable
     public async Task VolunteerWithMultipleRolesAtOneEvent_CountsOnceForEventsAndBallot()
     {
         var alice = await CreateVolunteer("Alice", firstAid: true);
-        await AssignAsync(1, alice.Id, "Number Collection");
-        await AssignAsync(1, alice.Id, "Finish Line Funnel");
+        await AssignAsync(1, alice.Id, "Timekeeping");
+        await AssignAsync(1, alice.Id, "Marshal Point 1");
 
         var result = _stats.GetSeasonStats(2026);
         var profile = Assert.Single(result.VolunteerProfiles);
         Assert.Equal(1, profile.EventsAttended);
         Assert.Equal(2, profile.Assignments);
         Assert.Equal(1, profile.BallotEntries);
+        // One volunteering instance per event, however many roles.
+        Assert.Equal(1, result.TotalInstances);
+    }
+
+    [Fact]
+    public async Task SecondDuty_DoesNotCountAsExtraAssignmentOrInstance()
+    {
+        var alice = await CreateVolunteer("Alice", firstAid: true);
+        await AssignAsync(1, alice.Id, "Number Collection");
+        await AssignAsync(1, alice.Id, "Finish Line Funnel"); // detected as her second duty
+
+        var result = _stats.GetSeasonStats(2026);
+        var profile = Assert.Single(result.VolunteerProfiles);
+        Assert.Equal(1, profile.EventsAttended);
+        Assert.Equal(1, profile.Assignments);
+        Assert.Equal(1, result.TotalInstances);
+        Assert.Equal(1, Assert.Single(result.RoleCoverageTrend, t => t.EventId == 1).TotalAssignments);
+        // The second-duty role still shows in the roles they've done.
+        Assert.Contains(profile.RolesPerformed, r => r.RoleName == "Finish Line Funnel");
+        Assert.Equal(1, _stats.GetEventStats(1).TotalAssignments);
     }
 
     [Fact]

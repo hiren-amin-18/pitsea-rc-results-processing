@@ -117,6 +117,7 @@ public class RosterDraftApplier : IRosterDraftApplier
                 VolunteerId = p.VolunteerId,
                 VolunteerRoleId = p.VolunteerRoleId,
                 WillRunAfter = p.WillRunAfter,
+                IsSecondDuty = p.Reason == AllocationReason.SecondDuty,
                 PreferredRoleId = p.PreferredRoleId,
                 WantsToRunAfter = p.WantsToRunAfter,
                 WantsNearFinish = p.WantsNearFinish,
@@ -128,8 +129,9 @@ public class RosterDraftApplier : IRosterDraftApplier
             roleCounts[role.Id] = currentCount + 1;
             applied++;
 
-            if (existing.Any(a => a.VolunteerId == p.VolunteerId)
-                || draft.Proposals.Take(draft.Proposals.IndexOf(p)).Any(q => q.VolunteerId == p.VolunteerId))
+            // A second duty is expected to sit alongside the volunteer's primary role, so it isn't warned about.
+            if (!assignment.IsSecondDuty && (existing.Any(a => a.VolunteerId == p.VolunteerId && !a.IsSecondDuty)
+                || draft.Proposals.Take(draft.Proposals.IndexOf(p)).Any(q => q.VolunteerId == p.VolunteerId && q.Reason != AllocationReason.SecondDuty)))
             {
                 warnings.Add($"{prefix}: volunteer is also assigned to another role at this event.");
             }

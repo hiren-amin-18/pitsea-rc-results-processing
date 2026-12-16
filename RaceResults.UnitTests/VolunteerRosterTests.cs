@@ -193,6 +193,54 @@ public class VolunteerRosterTests : IDisposable
     }
 
     [Fact]
+    public void Seed_C2CSecondDutyRoles()
+    {
+        var roles = _roleService.GetRoles(EventType.CrownToCrown);
+        string[] Names(SecondDutyRole tier) => roles.Where(r => r.SecondDutyRole == tier).Select(r => r.Name).OrderBy(n => n).ToArray();
+        Assert.Equal(new[] { "Course Setup", "Number Collection", "On The Day Registration" }, Names(SecondDutyRole.Source));
+        Assert.Equal(new[] { "Finish Line Funnel", "Finish Line Results", "Water Table" }, Names(SecondDutyRole.Target));
+        Assert.Equal(new[] { "Event Close Down" }, Names(SecondDutyRole.Overflow));
+        Assert.All(_roleService.GetRoles(EventType.Bluebell5), r => Assert.Equal(SecondDutyRole.None, r.SecondDutyRole));
+    }
+
+    [Fact]
+    public async Task CopyRoster_DropsRunAfter_WhereRoleNoLongerAllowsIt()
+    {
+        var alice = await CreateVolunteerAsync("Alice", "Female");
+        var numColl = (await GetRoleAsync("Number Collection")).Id;
+        int targetId;
+        await using (var db = _factory.CreateDbContext())
+        {
+            var source = db.Events.Single(e => e.Id == 1);
+            var target = new RaceEvent { EventName = "Later C2C", EventDate = source.EventDate.AddDays(14), EventType = EventType.CrownToCrown };
+            db.Events.Add(target);
+            // Legacy row from before Number Collection lost its run-after capacity.
+            db.VolunteerAssignments.Add(new VolunteerAssignment { EventId = 1, VolunteerId = alice.Id, VolunteerRoleId = numColl, WillRunAfter = true });
+            await db.SaveChangesAsync();
+            targetId = target.Id;
+        }
+
+        var result = await _rosterService.CopyFromPreviousEventAsync(targetId);
+
+        Assert.True(result.Success);
+        await using var db2 = _factory.CreateDbContext();
+        var copied = db2.VolunteerAssignments.Single(a => a.EventId == targetId);
+        Assert.False(copied.WillRunAfter);
+    }
+
+    [Fact]
+    public async Task RoleValidation_SourceRoleCannotHaveRunAfterCapacity()
+    {
+        var result = await _roleService.CreateAsync(new VolunteerRoleInput
+        {
+            Name = "Setup Crew", Category = RoleCategory.FinishArea, EventType = EventType.CrownToCrown,
+            DefaultCount = 2, MinCount = 1, MaxCount = 2, RunAfterCapacity = 1, SecondDutyRole = SecondDutyRole.Source
+        });
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.Contains("run-after"));
+    }
+
+    [Fact]
     public void Seed_LeadAndResultsAreRestricted_FirstAidRolesMarked()
     {
         var roles = _roleService.GetRoles(EventType.CrownToCrown);
@@ -253,6 +301,26 @@ public class VolunteerRosterTests : IDisposable
     public async Task DoubleBooking_AllowedButWarns()
     {
         var alice = await CreateVolunteerAsync("Alice", "Female");
+        var timekeeping = (await GetRoleAsync("Timekeeping")).Id;
+        var marshal = (await GetRoleAsync("Marshal Point 1")).Id;
+
+        await _rosterService.AddAssignmentAsync(new VolunteerAssignmentInput
+        { EventId = 1, VolunteerId = alice.Id, VolunteerRoleId = timekeeping });
+
+        var second = await _rosterService.AddAssignmentAsync(new VolunteerAssignmentInput
+        { EventId = 1, VolunteerId = alice.Id, VolunteerRoleId = marshal });
+
+        Assert.True(second.Success);
+        Assert.Contains(second.Warnings, w => w.Contains("Timekeeping"));
+
+        var roster = _rosterService.GetRoster(1);
+        Assert.Contains(alice.Id, roster.DoubleBookedVolunteerIds);
+    }
+
+    [Fact]
+    public async Task SecondDuty_SourceRolePlusReservedRole_IsNotDoubleBooked()
+    {
+        var alice = await CreateVolunteerAsync("Alice", "Female");
         var numColl = (await GetRoleAsync("Number Collection")).Id;
         var funnel = (await GetRoleAsync("Finish Line Funnel")).Id;
 
@@ -263,10 +331,27 @@ public class VolunteerRosterTests : IDisposable
         { EventId = 1, VolunteerId = alice.Id, VolunteerRoleId = funnel });
 
         Assert.True(second.Success);
-        Assert.Contains(second.Warnings, w => w.Contains("Number Collection"));
+        Assert.Empty(second.Warnings);
 
         var roster = _rosterService.GetRoster(1);
-        Assert.Contains(alice.Id, roster.DoubleBookedVolunteerIds);
+        Assert.DoesNotContain(alice.Id, roster.DoubleBookedVolunteerIds);
+        using var db = _factory.CreateDbContext();
+        Assert.True(db.VolunteerAssignments.Single(a => a.VolunteerRoleId == funnel).IsSecondDuty);
+        Assert.False(db.VolunteerAssignments.Single(a => a.VolunteerRoleId == numColl).IsSecondDuty);
+    }
+
+    [Fact]
+    public async Task ReservedRoleOnItsOwn_IsPrimaryNotSecondDuty()
+    {
+        var bob = await CreateVolunteerAsync("Bob", "Male");
+        var water = (await GetRoleAsync("Water Table")).Id;
+
+        var result = await _rosterService.AddAssignmentAsync(new VolunteerAssignmentInput
+        { EventId = 1, VolunteerId = bob.Id, VolunteerRoleId = water });
+
+        Assert.True(result.Success);
+        using var db = _factory.CreateDbContext();
+        Assert.False(db.VolunteerAssignments.Single(a => a.VolunteerId == bob.Id).IsSecondDuty);
     }
 
     [Fact]

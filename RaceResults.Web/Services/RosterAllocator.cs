@@ -89,24 +89,26 @@ public class RosterAllocator : IRosterAllocator
         // Generic-preference sentinels (e.g. "Marshal (any point)") are never physical slots.
         var genericPrefRoleIds = roles.Where(r => r.IsGenericPreference).Select(r => r.Id).ToHashSet();
 
-        // C2C only: Course Setup / On The Day Registration / Number Collection volunteers no longer run the
-        // race, so every one of them picks up a second duty covering Water Table, Finish Line Funnel, Finish
-        // Line Results, or (overflow) Event Close Down. Those four roles' slots are reserved and excluded from
-        // normal passes so the second-duty redistribution fills them exclusively.
-        var dualDutyRoles = roles.Where(C2CRoleNames.IsSecondDutyTarget).ToList();
-        var dualDutyRoleIds = dualDutyRoles.Select(r => r.Id).ToHashSet();
-        var secondDutySourceRoleIds = raceEvent.EventType == EventType.CrownToCrown
-            ? roles.Where(r => C2CRoleNames.SecondDutySources.Contains(r.Name)).Select(r => r.Id).ToHashSet()
-            : new HashSet<int>();
+        // Second-duty redistribution is driven by each role's SecondDutyRole setting (C2C seeds it): volunteers
+        // in Source roles (Course Setup / OTD / Number Collection) don't run the race, so each one also picks up
+        // a second duty in a Target role (Water Table / Finish Line Funnel / Finish Line Results), or the
+        // Overflow role (Event Close Down) once targets are full. Target and Overflow slots are reserved and
+        // left out of the normal passes.
+        var targetRoles = roles.Where(r => r.SecondDutyRole == SecondDutyRole.Target).ToList();
+        var overflowRole = roles.FirstOrDefault(r => r.SecondDutyRole == SecondDutyRole.Overflow);
+        var secondDutySourceRoleIds = roles
+            .Where(r => r.SecondDutyRole == SecondDutyRole.Source)
+            .Select(r => r.Id)
+            .ToHashSet();
 
-        // Optional roles are deferred until after all mandatory minimums are met. Dual-duty reserved roles
+        // Optional roles are deferred until after all mandatory minimums are met. Reserved second-duty roles
         // (e.g. Event Close Down) are excluded even though some are also marked optional.
-        var optionalRoles = roles.Where(r => r.IsOptional && !r.IsGenericPreference && !dualDutyRoleIds.Contains(r.Id)).ToList();
+        var optionalRoles = roles.Where(r => r.IsOptional && !r.IsGenericPreference && !r.IsReservedForSecondDuty).ToList();
 
         // Core: mandatory roles that receive volunteers in passes 1–7.
-        // Excludes optional, generic-preference sentinels, and the dual-duty reserved slots.
+        // Excludes optional, generic-preference sentinels, and the reserved second-duty slots.
         var coreRoles = roles
-            .Where(r => !r.IsOptional && !r.IsGenericPreference && !dualDutyRoleIds.Contains(r.Id))
+            .Where(r => !r.IsOptional && !r.IsGenericPreference && !r.IsReservedForSecondDuty)
             .ToList();
 
         // ---------- Slots ----------
@@ -355,18 +357,15 @@ public class RosterAllocator : IRosterAllocator
             Place(cand, role, AllocationReason.Fill, willRunAfter);
         }
 
-        // ---------- 7b. Second-duty redistribution (C2C only) ----------
-        // Everyone placed at Course Setup, On The Day Registration or Number Collection no longer runs the
-        // race, so each of them is additionally assigned a second duty: Water Table / Finish Line Funnel /
-        // Finish Line Results, picking whichever they've done least recently this season (fairness rotation,
-        // same tie-break as the season Mix-up pass). Event Close Down only takes the overflow once those
-        // three are full; whoever did Close Down most recently chooses first, so the overflow rotates too.
-        // These volunteers keep their primary Course Setup/OTD/NC assignment; this only adds a second entry.
-        if (dualDutyRoles.Count > 0)
+        // ---------- 7b. Second-duty redistribution ----------
+        // Everyone placed in a Source role (C2C: Course Setup, On The Day Registration, Number Collection) no
+        // longer runs the race, so each of them is additionally assigned a second duty in a Target role (Water
+        // Table / Finish Line Funnel / Finish Line Results), picking whichever they've done least recently this
+        // season (fairness rotation, same tie-break as the season Mix-up pass). The Overflow role (Event Close
+        // Down) only takes the leftovers once the targets are full; whoever did it most recently chooses first,
+        // so the overflow rotates too. These volunteers keep their primary assignment; this only adds a second.
+        if (secondDutySourceRoleIds.Count > 0 && (targetRoles.Count > 0 || overflowRole is not null))
         {
-            var primaryDualDutyRoles = dualDutyRoles.Where(r => C2CRoleNames.SecondDutyPrimaries.Contains(r.Name)).ToList();
-            var overflowRole = dualDutyRoles.FirstOrDefault(r => r.Name == C2CRoleNames.EventCloseDown);
-
             var secondDutyCandidates = draft.Proposals
                 .Where(p => secondDutySourceRoleIds.Contains(p.VolunteerRoleId))
                 .Select(p => candidatesById[p.VolunteerId])
@@ -377,7 +376,7 @@ public class RosterAllocator : IRosterAllocator
             int withoutSecondDuty = 0;
             foreach (var cand in secondDutyCandidates)
             {
-                var role = primaryDualDutyRoles
+                var role = targetRoles
                     .Where(r => CanAssign(cand, r))
                     .OrderBy(r => MostRecentInRole(cand.VolunteerId, r))
                     .ThenBy(r => r.SortOrder)
@@ -397,23 +396,43 @@ public class RosterAllocator : IRosterAllocator
             if (withoutSecondDuty > 0)
             {
                 draft.Report.Notes.Add(
-                    $"Second-duty redistribution: {withoutSecondDuty} Course Setup/OTD/NC volunteer(s) got no second duty " +
-                    "because every Water Table, Finish Line and Event Close Down slot is full.");
-            }
-            var shortRoles = primaryDualDutyRoles
-                .Where(r => r.DefaultCount - slots[r.Id] < r.MinCount)
-                .Select(r => r.Name)
-                .ToList();
-            if (shortRoles.Count > 0)
-            {
-                draft.Report.Notes.Add(
-                    $"Second-duty redistribution: {string.Join(", ", shortRoles)} below minimum — not enough Course " +
-                    "Setup/OTD/NC volunteers to cover them. Assign extra people by hand.");
+                    $"Second-duty redistribution: {withoutSecondDuty} volunteer(s) got no second duty " +
+                    "because every second-duty slot is full.");
             }
         }
 
+        // ---------- 7c. Top up second-duty targets ----------
+        // If there weren't enough source-role volunteers to bring a target role (e.g. Water Table) up to its
+        // minimum, spare unplaced volunteers top it up before any optional role is opened. For them it's
+        // their only duty, so it's a normal placement, not a second duty.
+        foreach (var role in targetRoles.OrderBy(r => r.Category).ThenBy(r => r.SortOrder))
+        {
+            while (role.DefaultCount - slots[role.Id] < role.MinCount && slots[role.Id] > 0)
+            {
+                var pick = candidates
+                    .Where(c => !placed.Contains(c.VolunteerId))
+                    .Where(c => CanAssign(c, role))
+                    .OrderBy(c => MostRecentInRole(c.VolunteerId, role))
+                    .ThenBy(c => volunteers[c.VolunteerId].Name)
+                    .FirstOrDefault();
+                if (pick == null) break;
+                var willRunAfter = pick.WantsToRunAfter && runAfterSlots[role.Id] > 0;
+                Place(pick, role, AllocationReason.Fill, willRunAfter);
+            }
+        }
+        var shortTargets = targetRoles
+            .Where(r => r.DefaultCount - slots[r.Id] < r.MinCount)
+            .Select(r => r.Name)
+            .ToList();
+        if (shortTargets.Count > 0)
+        {
+            draft.Report.Notes.Add(
+                $"Second-duty redistribution: {string.Join(", ", shortTargets)} below minimum — not enough " +
+                "volunteers to cover them. Assign extra people by hand.");
+        }
+
         // ---------- 8. Optional roles (deferred until all mandatory minimums are met) ----------
-        bool mandatoryMet = coreRoles.All(r => (r.DefaultCount - slots[r.Id]) >= r.MinCount);
+        bool mandatoryMet = coreRoles.Concat(targetRoles).All(r => (r.DefaultCount - slots[r.Id]) >= r.MinCount);
         if (mandatoryMet && optionalRoles.Count > 0)
         {
             foreach (var cand in candidates.Where(c => !placed.Contains(c.VolunteerId)))

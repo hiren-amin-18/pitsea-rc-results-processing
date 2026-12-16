@@ -29,6 +29,11 @@
     <div class="col-md-3"><label class="form-label">Min</label><input asp-for="MinCount" class="form-control" type="number" min="0" /></div>
     <div class="col-md-3"><label class="form-label">Max</label><input asp-for="MaxCount" class="form-control" type="number" min="0" /></div>
     <div class="col-md-3"><label class="form-label">Run-after capacity</label><input asp-for="RunAfterCapacity" class="form-control" type="number" min="0" /></div>
+    <div class="col-md-6">
+        <label asp-for="SecondDutyRole" class="form-label">Second duty</label>
+        <select asp-for="SecondDutyRole" class="form-select" asp-items="Html.GetEnumSelectList<SecondDutyRole>()"></select>
+        <small class="text-muted">Source volunteers can't run the race, so each also gets a second duty in a Target role (or Overflow once targets are full). Target and Overflow roles are reserved for this.</small>
+    </div>
 
     <div class="col-md-6">
         <div class="form-check"><input asp-for="IsOptional" class="form-check-input" /><label class="form-check-label" asp-for="IsOptional">Optional role</label></div>

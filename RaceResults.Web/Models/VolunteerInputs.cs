@@ -64,6 +64,7 @@ public class VolunteerRoleInput
     public bool IsOptional { get; set; }
     public bool IsGenericPreference { get; set; }
     [Range(0, 50)] public int RunAfterCapacity { get; set; }
+    public SecondDutyRole SecondDutyRole { get; set; }
     public bool RequiresFirstAid { get; set; }
     public bool HasEligibilityRestriction { get; set; }
     public int? PrePlacedVolunteerId { get; set; }

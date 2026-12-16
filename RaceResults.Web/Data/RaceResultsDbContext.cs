@@ -286,7 +286,7 @@ public class RaceResultsDbContext : DbContext
     {
         VolunteerRole R(int id, RoleCategory cat, string name, int def, int min, int max,
             bool optional = false, int runAfter = 0, bool firstAid = false, bool restricted = false,
-            bool genericPreference = false, int sortOrder = 0) =>
+            bool genericPreference = false, int sortOrder = 0, SecondDutyRole secondDuty = SecondDutyRole.None) =>
             new()
             {
                 Id = id,
@@ -303,7 +303,8 @@ public class RaceResultsDbContext : DbContext
                 HasEligibilityRestriction = restricted,
                 PrePlacedVolunteerId = null,
                 SortOrder = sortOrder == 0 ? id : sortOrder,
-                IsActive = true
+                IsActive = true,
+                SecondDutyRole = secondDuty
             };
 
         return new[]
@@ -315,15 +316,15 @@ public class RaceResultsDbContext : DbContext
             // Course Setup, Number Collection and On The Day Registration no longer let a volunteer run the
             // race (RunAfterCapacity removed); instead every volunteer in these three roles picks up a second
             // duty covering Water Table/Finish Line Funnel/Finish Line Results/Event Close Down (US32 revision).
-            R(5,  RoleCategory.FinishArea, "Course Setup",           2, 2, 2),
-            R(6,  RoleCategory.FinishArea, "Number Collection",      2, 1, 2),
-            R(7,  RoleCategory.FinishArea, "On The Day Registration",4, 4, 4),
-            R(8,  RoleCategory.FinishArea, "Finish Line Funnel",     2, 1, 2),
-            R(9,  RoleCategory.FinishArea, "Finish Line Results",    2, 2, 2),
+            R(5,  RoleCategory.FinishArea, "Course Setup",           2, 2, 2, secondDuty: SecondDutyRole.Source),
+            R(6,  RoleCategory.FinishArea, "Number Collection",      2, 1, 2, secondDuty: SecondDutyRole.Source),
+            R(7,  RoleCategory.FinishArea, "On The Day Registration",4, 4, 4, secondDuty: SecondDutyRole.Source),
+            R(8,  RoleCategory.FinishArea, "Finish Line Funnel",     2, 1, 2, secondDuty: SecondDutyRole.Target),
+            R(9,  RoleCategory.FinishArea, "Finish Line Results",    2, 2, 2, secondDuty: SecondDutyRole.Target),
             R(10, RoleCategory.FinishArea, "First Aid and Prizes",   1, 1, 1, firstAid: true),
             R(11, RoleCategory.FinishArea, "Tail Runners",           2, 2, 2),
             R(12, RoleCategory.FinishArea, "Photographer",           1, 0, 1, optional: true),
-            R(13, RoleCategory.FinishArea, "Water Table",            2, 2, 2),
+            R(13, RoleCategory.FinishArea, "Water Table",            2, 2, 2, secondDuty: SecondDutyRole.Target),
             R(14, RoleCategory.Course,     "Marshal Point 1",        2, 2, 2),
             R(15, RoleCategory.Course,     "Marshal Point 2",        2, 2, 2),
             R(16, RoleCategory.Course,     "Marshal Point 3",        2, 2, 2),
@@ -343,7 +344,7 @@ public class RaceResultsDbContext : DbContext
             // Setup/OTD/NC second-duty redistribution once Water Table/Finish Line Funnel/Finish Line Results
             // are covered. DefaultCount is the allocator's real usable capacity, so it's set to 4 (not 0).
             R(40, RoleCategory.FinishArea, "Event Close Down",       4, 0, 4,
-                optional: true, sortOrder: 14),
+                optional: true, sortOrder: 14, secondDuty: SecondDutyRole.Overflow),
         };
     }
 

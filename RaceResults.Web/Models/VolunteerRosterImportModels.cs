@@ -31,6 +31,9 @@ public class RosterImportPreview
     /// <summary>Role names in the file that didn't match any role in this event type's catalogue.</summary>
     public List<string> UnmatchedRoles { get; set; } = new();
 
+    /// <summary>Things the import changed on the way in, e.g. "(to run)" dropped for a role that no longer allows run-after.</summary>
+    public List<string> Warnings { get; set; } = new();
+
     /// <summary>Hard errors that prevent the import (file unreadable, wrong shape, etc).</summary>
     public List<string> Errors { get; set; } = new();
 
@@ -58,6 +61,9 @@ public class RosterImportAssignmentPlan
     public int RoleId { get; set; }
     public string RoleName { get; set; } = string.Empty;
     public bool WillRunAfter { get; set; }
+
+    /// <summary>A reserved second-duty role for someone who also has a source role (e.g. Course Setup) in the sheet.</summary>
+    public bool IsSecondDuty { get; set; }
     public string? Note { get; set; }
 }
 

@@ -180,9 +180,10 @@ public class VolunteerRosterImportTests : IDisposable
             .ToList();
         Assert.Equal(7, assignments.Count);
 
-        // Sue Allen got the run-after flag.
+        // Sue Allen's "(to run)" is dropped: C2C Number Collection no longer allows running after.
         var sue = assignments.Single(a => a.Volunteer!.Name == "Sue Allen");
-        Assert.True(sue.WillRunAfter);
+        Assert.False(sue.WillRunAfter);
+        Assert.Contains(preview.Warnings, w => w.Contains("Sue Allen") && w.Contains("(to run)"));
 
         // Nadine stays at "First Aid and Prizes" (finish first aider); "(finish)" annotation is dropped.
         var nadine = assignments.Single(a => a.Volunteer!.Name == "Nadine Baldwin");
@@ -203,6 +204,32 @@ public class VolunteerRosterImportTests : IDisposable
         Assert.Equal("Female", beth.Gender);
         Assert.True(beth.IsClubMember);
         Assert.False(beth.IsFirstAidTrained);
+    }
+
+    [Fact]
+    public async Task Commit_MarksReservedRoleAsSecondDuty_ForSourceRoleVolunteer()
+    {
+        var preview = _import.BuildPreview(_eventId, BuildSheet(
+            ("Course Setup", "Ken Carey"),
+            ("Water Table", "Ken Carey\nLiz Cox")));
+
+        Assert.True(preview.Assignments.Single(a => a.VolunteerDisplayName == "Ken Carey" && a.RoleName == "Water Table").IsSecondDuty);
+        Assert.False(preview.Assignments.Single(a => a.VolunteerDisplayName == "Ken Carey" && a.RoleName == "Course Setup").IsSecondDuty);
+        // Liz only does Water Table, so it's her primary role.
+        Assert.False(preview.Assignments.Single(a => a.VolunteerDisplayName == "Liz Cox").IsSecondDuty);
+
+        var result = await _import.CommitAsync(new RosterImportCommitInput
+        {
+            EventId = _eventId,
+            PreviewJson = System.Text.Json.JsonSerializer.Serialize(preview)
+        });
+        Assert.True(result.Success);
+
+        using var db = _factory.CreateDbContext();
+        var secondDuties = db.VolunteerAssignments.Include(a => a.Volunteer)
+            .Where(a => a.EventId == _eventId && a.IsSecondDuty).ToList();
+        var single = Assert.Single(secondDuties);
+        Assert.Equal("Ken Carey", single.Volunteer!.Name);
     }
 
     [Fact]

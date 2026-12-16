@@ -120,12 +120,13 @@
                         if (r.RequiresFirstAid) hints.Add("first aid only");
                         if (r.HasEligibilityRestriction) hints.Add("restricted");
                         if (r.RunAfterCapacity > 0) hints.Add($"{r.RunAfterCapacity} can run after");
+                        if (r.IsReservedForSecondDuty) hints.Add("second duty");
                         var suffix = hints.Any() ? $" - {string.Join(", ", hints)}" : "";
-                        <option value="@r.Id" disabled="@(assigned >= r.MaxCount)">@r.Category - @r.Name (@assigned/@r.DefaultCount)@suffix</option>
+                        <option value="@r.Id" data-run-after-capacity="@r.RunAfterCapacity" disabled="@(assigned >= r.MaxCount)">@r.Category - @r.Name (@assigned/@r.DefaultCount)@suffix</option>
                     }
                 </select>
             </div>
-            <div class="col-md-2 form-check ms-2">
+            <div class="col-md-2 form-check ms-2 d-none" data-run-after-toggle>
                 <input class="form-check-input" type="checkbox" name="WillRunAfter" value="true" />
                 <label class="form-check-label small">Will run after</label>
             </div>
@@ -144,7 +145,7 @@
                         <label class="form-label small">Preferred role</label>
                         <select name="PreferredRoleId" class="form-select form-select-sm">
                             <option value="">-</option>
-                            @foreach (var r in roles.Where(r => !C2CRoleNames.IsSecondDutyTarget(r))) {
+                            @foreach (var r in roles.Where(r => !r.IsReservedForSecondDuty)) {
                                 <option value="@r.Id">@r.Name</option>
                             }
                         </select>
@@ -173,6 +174,16 @@
                     set('CantWalkFar', opt.dataset.cantwalkfar);
                     set('AnyRole', opt.dataset.anyrole);
                 });
+                // "Will run after" only shows for roles that allow it (e.g. not C2C Course Setup/OTD/NC).
+                const roleSelect = form.querySelector('select[name="VolunteerRoleId"]');
+                const runAfterToggle = form.querySelector('[data-run-after-toggle]');
+                const syncRunAfter = () => {
+                    const cap = parseInt(roleSelect.selectedOptions[0]?.dataset.runAfterCapacity || '0', 10);
+                    runAfterToggle.classList.toggle('d-none', cap === 0);
+                    if (cap === 0) runAfterToggle.querySelector('input').checked = false;
+                };
+                roleSelect.addEventListener('change', syncRunAfter);
+                syncRunAfter();
             })();
         </script>
     </div>
@@ -226,6 +237,7 @@
                                     <span class="@(a.Assignment.IsNoShow ? "text-decoration-line-through" : null)">@a.Volunteer.Name</span>
                                     @if (a.Assignment.IsNoShow) { <em class="text-danger">(no show)</em> }
                                     @if (a.Assignment.WillRunAfter) { <em class="text-primary">(running after)</em> }
+                                    @if (a.Assignment.IsSecondDuty) { <em class="text-info-emphasis" title="Also doing Course Setup / OTD / Number Collection">(second duty)</em> }
                                     @if (!a.Volunteer.IsClubMember) { <em class="text-muted">*</em> }
                                     @if (!string.IsNullOrWhiteSpace(a.Assignment.Note)) { <span class="text-muted"> - @a.Assignment.Note</span> }
                                     <a class="ms-1 text-decoration-none" asp-action="Edit" asp-route-eventId="@Model.Event.Id" asp-route-assignmentId="@a.Assignment.Id" title="Edit">✎</a>

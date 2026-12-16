@@ -58,6 +58,7 @@ public class VolunteerRoleService : IVolunteerRoleService
             IsOptional = role.IsOptional,
             IsGenericPreference = role.IsGenericPreference,
             RunAfterCapacity = role.RunAfterCapacity,
+            SecondDutyRole = role.SecondDutyRole,
             RequiresFirstAid = role.RequiresFirstAid,
             HasEligibilityRestriction = role.HasEligibilityRestriction,
             PrePlacedVolunteerId = role.PrePlacedVolunteerId,
@@ -99,6 +100,7 @@ public class VolunteerRoleService : IVolunteerRoleService
             IsOptional = input.IsOptional,
             IsGenericPreference = input.IsGenericPreference,
             RunAfterCapacity = input.RunAfterCapacity,
+            SecondDutyRole = input.SecondDutyRole,
             RequiresFirstAid = input.RequiresFirstAid,
             HasEligibilityRestriction = input.HasEligibilityRestriction,
             PrePlacedVolunteerId = input.PrePlacedVolunteerId,
@@ -131,6 +133,7 @@ public class VolunteerRoleService : IVolunteerRoleService
         role.IsOptional = input.IsOptional;
         role.IsGenericPreference = input.IsGenericPreference;
         role.RunAfterCapacity = input.RunAfterCapacity;
+        role.SecondDutyRole = input.SecondDutyRole;
         role.RequiresFirstAid = input.RequiresFirstAid;
         role.HasEligibilityRestriction = input.HasEligibilityRestriction;
         role.PrePlacedVolunteerId = input.PrePlacedVolunteerId;
@@ -164,6 +167,8 @@ public class VolunteerRoleService : IVolunteerRoleService
             errors.Add("Default count must lie within [Min, Max].");
         if (input.RunAfterCapacity > input.MaxCount)
             errors.Add("Run-after capacity cannot exceed max count.");
+        if (input.SecondDutyRole == SecondDutyRole.Source && input.RunAfterCapacity > 0)
+            errors.Add("A second-duty source role can't have run-after capacity — its volunteers take a second duty instead of running.");
         return errors;
     }
 

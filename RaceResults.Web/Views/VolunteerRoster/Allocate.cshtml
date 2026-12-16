@@ -77,7 +77,7 @@
                             <td>
                                 <select name="Candidates[@i].PreferredRoleId" class="form-select form-select-sm">
                                     <option value="">-</option>
-                                    @foreach (var r in roles.Where(r => !RaceResults.Web.Models.C2CRoleNames.IsSecondDutyTarget(r)))
+                                    @foreach (var r in roles.Where(r => !r.IsReservedForSecondDuty))
                                     {
                                         <option value="@r.Id" selected="@(c.PreferredRoleId == r.Id)">@r.Name</option>
                                     }

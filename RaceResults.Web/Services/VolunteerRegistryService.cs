@@ -26,9 +26,9 @@ public class VolunteerRegistryService : IVolunteerRegistryService
             .Select(g => new { VolunteerId = g.Key, Count = g.Count() })
             .ToDictionary(x => x.VolunteerId, x => x.Count);
 
-        // Worked assignments and recency exclude no-shows (US42/US43).
+        // Worked assignments and recency exclude no-shows (US42/US43); a second duty isn't a separate instance.
         var worked = db.VolunteerAssignments
-            .Where(a => !a.IsNoShow)
+            .Where(a => !a.IsNoShow && !a.IsSecondDuty)
             .Join(db.Events, a => a.EventId, e => e.Id,
                 (a, e) => new { a.VolunteerId, e.EventDate, e.EventName })
             .ToList()

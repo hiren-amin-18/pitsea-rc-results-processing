@@ -292,6 +292,94 @@ public class RosterAllocatorTests : IDisposable
         Assert.Equal(draft.Proposals.Count, roster.TotalAssigned);
     }
 
+    [Fact]
+    public async Task ApplyDraft_PersistsSecondDutyFlag_AndIsNotDoubleBooked()
+    {
+        var alice = await CreateVolunteer("Alice", "Female");
+        var numberCollection = await GetRole("Number Collection");
+        var draft = _allocator.Propose(1, new[] {
+            new AllocationCandidate { VolunteerId = alice.Id, PreferredRoleId = numberCollection.Id }
+        });
+        Assert.Contains(draft.Proposals, p => p.Reason == AllocationReason.SecondDuty);
+
+        var result = await _applier.ApplyAsync(draft);
+        Assert.True(result.Success);
+        Assert.DoesNotContain(result.Warnings, w => w.Contains("also assigned"));
+
+        await using var db = _factory.CreateDbContext();
+        var rows = db.VolunteerAssignments.Where(a => a.VolunteerId == alice.Id).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.False(rows.Single(r => r.VolunteerRoleId == numberCollection.Id).IsSecondDuty);
+        Assert.True(rows.Single(r => r.VolunteerRoleId != numberCollection.Id).IsSecondDuty);
+        Assert.DoesNotContain(alice.Id, _rosterService.GetRoster(1).DoubleBookedVolunteerIds);
+    }
+
+    // ---------- Second duty driven by role setting, not name ----------
+
+    [Fact]
+    public async Task SecondDuty_FollowsRoleSetting_AfterRename()
+    {
+        await using (var db = _factory.CreateDbContext())
+        {
+            // Rename every target and leave only Water Table (renamed) as a target, so the second duty must land there.
+            var water = db.VolunteerRoles.Single(r => r.Name == "Water Table" && r.EventType == EventType.CrownToCrown);
+            water.Name = "Drinks Station";
+            foreach (var r in db.VolunteerRoles.Where(r => r.EventType == EventType.CrownToCrown
+                         && (r.Name == "Finish Line Funnel" || r.Name == "Finish Line Results")))
+            {
+                r.SecondDutyRole = SecondDutyRole.None;
+            }
+            await db.SaveChangesAsync();
+        }
+        var alice = await CreateVolunteer("Alice", "Female");
+        var courseSetup = await GetRole("Course Setup");
+
+        var draft = _allocator.Propose(1, new[] {
+            new AllocationCandidate { VolunteerId = alice.Id, PreferredRoleId = courseSetup.Id }
+        });
+
+        var second = Assert.Single(draft.Proposals, p => p.Reason == AllocationReason.SecondDuty);
+        Assert.Equal("Drinks Station", second.RoleName);
+    }
+
+    // ---------- Top-up of second-duty targets ----------
+
+    [Fact]
+    public async Task SpareVolunteers_TopUpTargetBelowMinimum_BeforeOptionalRoles()
+    {
+        await using (var db = _factory.CreateDbContext())
+        {
+            // Strip C2C down to Course Setup (1 slot), Water Table (min 2), Event Close Down and Photographer
+            // (optional), so there are spare volunteers left after the core passes.
+            var keep = new[] { "Course Setup", "Water Table", "Event Close Down", "Photographer" };
+            foreach (var r in db.VolunteerRoles.Where(r => r.EventType == EventType.CrownToCrown))
+            {
+                r.IsActive = keep.Contains(r.Name);
+                if (r.Name == "Course Setup") { r.DefaultCount = 1; r.MinCount = 1; }
+            }
+            await db.SaveChangesAsync();
+        }
+        var courseSetup = await GetRole("Course Setup");
+        var cs = await CreateVolunteer("Casey", "Female");
+        var spareA = await CreateVolunteer("Ann", "Female");
+        var spareB = await CreateVolunteer("Ben", "Male");
+
+        var draft = _allocator.Propose(1, new[] {
+            new AllocationCandidate { VolunteerId = cs.Id, PreferredRoleId = courseSetup.Id },
+            new AllocationCandidate { VolunteerId = spareA.Id, AnyRole = true },
+            new AllocationCandidate { VolunteerId = spareB.Id, AnyRole = true }
+        });
+
+        var water = draft.Proposals.Where(p => p.RoleName == "Water Table").ToList();
+        Assert.Equal(2, water.Count);
+        Assert.Contains(water, p => p.VolunteerId == cs.Id && p.Reason == AllocationReason.SecondDuty);
+        // Ann is first by name, so she tops Water Table up to its minimum of 2 as her only duty.
+        Assert.Contains(water, p => p.VolunteerId == spareA.Id && p.Reason == AllocationReason.Fill);
+        // With Water Table at minimum, the optional role opens for whoever is left.
+        Assert.Contains(draft.Proposals, p => p.VolunteerId == spareB.Id && p.RoleName == "Photographer");
+        Assert.DoesNotContain(draft.Report.Notes, n => n.Contains("below minimum"));
+    }
+
     // ---------- Bluebell 5 (US34) ----------
 
     [Fact]
