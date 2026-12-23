@@ -177,7 +177,7 @@ public class OnlineRegistrationGeneratorTests : IDisposable
         var sheet = wb.Worksheets.First();
 
         // Headers
-        Assert.Equal("Race #", sheet.Cell(1, 1).GetString());
+        Assert.Equal("Race No", sheet.Cell(1, 1).GetString());
         Assert.Equal("Name", sheet.Cell(1, 2).GetString());
         Assert.Equal("Club Name", sheet.Cell(1, 3).GetString());
         Assert.Equal("M/F", sheet.Cell(1, 4).GetString());
@@ -190,9 +190,9 @@ public class OnlineRegistrationGeneratorTests : IDisposable
         Assert.Equal("Amy Jones", sheet.Cell(4, 2).GetString());
         Assert.Equal("John Smith", sheet.Cell(5, 2).GetString());
 
-        // Race # is blank on every data row (AC4)
+        // Race No is blank on every data row (AC4)
         for (int r = 2; r <= 5; r++)
-            Assert.True(sheet.Cell(r, 1).IsEmpty(), $"Row {r} Race # should be blank");
+            Assert.True(sheet.Cell(r, 1).IsEmpty(), $"Row {r} Race No should be blank");
 
         // Adults have blank Age with no fill; U18s have age and coloured fill.
         Assert.True(sheet.Cell(2, 5).IsEmpty()); // Adam Zach adult

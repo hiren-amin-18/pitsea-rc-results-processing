@@ -154,7 +154,7 @@ public class VolunteerRosterController : Controller
         return View();
     }
 
-    [HttpPost("QuickAssign")]
+    [HttpPost("QuickAssign/{roleId:int}")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> QuickAssign(int eventId, int roleId, int[]? volunteerIds)
     {

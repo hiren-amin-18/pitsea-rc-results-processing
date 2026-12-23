@@ -22,7 +22,7 @@ Online race registration is done on an external platform. When the organiser clo
 - The U18 CSV has extra columns (identified by the presence of `U18IsDependantOfUser`) and its own `Age_on_Race_Day` value.
 - The output spreadsheet has one row per entrant, no race number yet (bibs are assigned later), Age blank for adults (by our [[ages-only-recorded-for-u18]] convention).
 
-The reference file that shows the target shape is [online-registration.xlsx](example-files/online-registration.xlsx) — columns `Race #`, `Name`, `Club Name`, `M/F`, `Age`, `Comments`.
+The reference file that shows the target shape is [online-registration.xlsx](example-files/online-registration.xlsx) — columns `Race #`, `Name`, `Club Name`, `M/F`, `Age`, `Comments`. The generated file uses `Race No` in place of `Race #`, because the entrant upload does not recognise `Race #` as a bib heading.
 
 The output of this story becomes the input to [[US01-entrant-upload]] once the organiser has assigned race numbers by hand in Excel. That flow, and the entrant upload itself, are unchanged.
 
@@ -59,7 +59,7 @@ One sheet, one row per entrant, following the layout of the existing [online-reg
 
 | Column | Value |
 |---|---|
-| A — `Race #` | **Blank** (organiser assigns manually before entrant upload) |
+| A — `Race No` | **Blank** (organiser assigns manually before entrant upload) |
 | B — `Name` | `PROPER(Forename) + " " + PROPER(Surname)` — see *Generation Rules §1* |
 | C — `Club Name` | Canonical club name from the fuzzy match — see *Generation Rules §2* |
 | D — `M/F` | `Male` / `Female` from `Gender` |
@@ -109,14 +109,14 @@ Adding a club made available during preview resolution (§2 below) creates it in
    - **Duplicate names** across the two files or within one file, so the organiser can decide which to keep.
    - **Unrecognised Gender values** and any rows the parser couldn't read; these block generation.
    - Rows whose `Club` matches a canonical name confidently are **not shown** in the preview (nothing to decide).
-4. The generated file matches the shape of [online-registration.xlsx](example-files/online-registration.xlsx): columns `Race #`, `Name`, `Club Name`, `M/F`, `Age`, `Comments`; styled header row; frozen first row; `Race #` blank on every row; `Age` blank for adults, filled from `Age_on_Race_Day` for U18s. U18 `Age` cells are colour-coded by gender exactly as in [july-c2c-2026-online-registration.xlsx](example-files/july-c2c-2026-online-registration.xlsx) — light pink for Female, light blue for Male; adult `Age` cells have no fill (see *Generation Rules §9*).
+4. The generated file matches the shape of [online-registration.xlsx](example-files/online-registration.xlsx): columns `Race No`, `Name`, `Club Name`, `M/F`, `Age`, `Comments`; styled header row; frozen first row; `Race No` blank on every row; `Age` blank for adults, filled from `Age_on_Race_Day` for U18s. U18 `Age` cells are colour-coded by gender exactly as in [july-c2c-2026-online-registration.xlsx](example-files/july-c2c-2026-online-registration.xlsx) — light pink for Female, light blue for Male; adult `Age` cells have no fill (see *Generation Rules §9*).
 5. Names are output with each of `Forename` and `Surname` `PROPER`-cased and joined by a single space, per *Generation Rules §1*.
 6. Clubs in the output are canonical names from the clubs table, with the fuzzy matcher snapping obvious variants (e.g. `Pitsea RC` → `Pitsea Running Club`); low-confidence matches only end up in the file after the organiser resolves them in the preview.
 7. Rows are ordered alphabetically by Surname then Forename across the whole file (adults and U18 interleaved), case-insensitive on the PROPER-cased values.
 8. The filename follows the pattern `<event-slug>-online-registration.xlsx` (consistent with [[US18-export-results-csv]] naming).
 9. A **Clubs admin page** allows the organiser to add / rename / deactivate clubs. Renaming a club never rewrites existing entrant records (their historic free-text `Club` stays as it was); only future matches use the new name. Deactivated clubs are hidden from preview suggestions but never deleted.
 10. Re-running the generator on the same event with the same CSVs (after any preview resolutions have been saved to the clubs table) produces the same file with no prompts — proving the preview resolutions actually persisted.
-11. The action does **not** create entrants in the database — it only produces the spreadsheet. Entrants still land through [[US01-entrant-upload]] once the organiser has filled in `Race #` and re-uploaded.
+11. The action does **not** create entrants in the database — it only produces the spreadsheet. Entrants still land through [[US01-entrant-upload]] once the organiser has filled in `Race No` and re-uploaded.
 
 ## Resolved Decisions
 
@@ -132,7 +132,7 @@ Adding a club made available during preview resolution (§2 below) creates it in
 
 ## Notes
 
-- Feeds into [[US01-entrant-upload]]: once the organiser has added `Race #` values by hand in Excel, the file goes through the existing entrant upload unchanged.
+- Feeds into [[US01-entrant-upload]]: once the organiser has added `Race No` values by hand in Excel, the file goes through the existing entrant upload unchanged.
 - Independent of [[US15-runner-registry]] but consistent with it: the same canonical club names surface in both places, so a runner's `Club` on the register lines up with the `Club Name` on this file.
 - Complementary to [[US35-volunteer-roster-import]] in shape (upload → dry-run preview with per-row resolutions → commit), so the two follow the same UX pattern.
 - **Out of scope:**

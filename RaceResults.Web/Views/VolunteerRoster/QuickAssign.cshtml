@@ -22,9 +22,8 @@
 }
 else
 {
-    <form method="post" asp-action="QuickAssign" asp-route-eventId="@raceEvent.Id">
+    <form method="post" asp-action="QuickAssign" asp-route-eventId="@raceEvent.Id" asp-route-roleId="@row.Role.Id">
         @Html.AntiForgeryToken()
-        <input type="hidden" name="roleId" value="@row.Role.Id" />
 
         <div class="table-responsive" style="overflow-x: clip; max-width: 640px;">
             <table class="table table-sm align-middle">
