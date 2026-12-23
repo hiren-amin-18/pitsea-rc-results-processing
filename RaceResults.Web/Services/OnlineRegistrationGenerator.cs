@@ -263,7 +263,7 @@ public class OnlineRegistrationGenerator : IOnlineRegistrationGenerator
         using var wb = new XLWorkbook();
         var sheet = wb.Worksheets.Add("Online Registration");
 
-        sheet.Cell(1, 1).Value = "Race #";
+        sheet.Cell(1, 1).Value = "Race No";
         sheet.Cell(1, 2).Value = "Name";
         sheet.Cell(1, 3).Value = "Club Name";
         sheet.Cell(1, 4).Value = "M/F";
@@ -281,7 +281,7 @@ public class OnlineRegistrationGenerator : IOnlineRegistrationGenerator
         {
             var row = i + 2;
             var r = outputRows[i];
-            // Race # (A) intentionally blank.
+            // Race No (A) intentionally blank.
             sheet.Cell(row, 2).Value = r.Name;
             sheet.Cell(row, 3).Value = r.Club;
             sheet.Cell(row, 4).Value = r.Gender;
@@ -301,7 +301,7 @@ public class OnlineRegistrationGenerator : IOnlineRegistrationGenerator
             // Comments (F) intentionally blank.
         }
 
-        // Thin cell borders on the whole populated range (header + data), so blank Race # / Age /
+        // Thin cell borders on the whole populated range (header + data), so blank Race No / Age /
         // Comments cells still render as visible grid squares.
         if (outputRows.Count > 0)
         {

@@ -70,6 +70,6 @@ Required columns (both files): `Forename`, `Surname`, `Gender`, `Club`. The U18 
 
 `Gender` is expected to be `Male` or `Female`; anything else surfaces in the preview and blocks generation. `Club` is fuzzy-matched to the canonical [Clubs](../RaceResults.Web/Views/Clubs/Index.cshtml) list — confident matches snap silently, unresolved values wait in the preview for the organiser to pick a canonical club, add a new one, or leave the raw text as typed.
 
-Output: `<event-slug>-online-registration.xlsx` with the club's standard six columns (`Race #`, `Name`, `Club Name`, `M/F`, `Age`, `Comments`). Race # is blank; `Age` cells for U18 rows are shaded pink (Female) or light blue (Male). The organiser then adds race numbers in Excel and feeds the file through the normal [Entrant upload](#entrant-files-xlsx) above.
+Output: `<event-slug>-online-registration.xlsx` with the club's standard six columns (`Race No`, `Name`, `Club Name`, `M/F`, `Age`, `Comments`). Race No is blank; `Age` cells for U18 rows are shaded pink (Female) or light blue (Male). The organiser then adds race numbers in Excel and feeds the file through the normal [Entrant upload](#entrant-files-xlsx) above.
 
 Bluebell 5 keeps its single-file registration flow (see [US33](../user-stories/US33-bluebell-results-processing.md)); this generator is C2C-only.

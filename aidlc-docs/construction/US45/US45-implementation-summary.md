@@ -47,7 +47,7 @@
 | 1 — C2C-only event action | Events/Index.cshtml button `raceEvent.EventType == EventType.CrownToCrown` gate; controller `Index` redirect; service preview error |
 | 2 — Identify CSVs by `U18IsDependantOfUser` | `ParseCsv` sets `isU18File`; both-U18 / both-adult surface as preview errors |
 | 3 — Dry-run preview | Preview.cshtml renders row counts, unresolved-club table, duplicates alert, unrecognised-gender alert; button disabled until `CanGenerate` |
-| 4 — Output matches template shape | `Excel` module: 6 columns with same headers, styled + frozen header, Race # blank on every row, Age blank for adults, U18 Age filled + colour-coded (unit test `Generate_ProducesXlsx…`) |
+| 4 — Output matches template shape | `Excel` module: 6 columns with same headers (except `Race No` in place of `Race #`), styled + frozen header, Race No blank on every row, Age blank for adults, U18 Age filled + colour-coded (unit test `Generate_ProducesXlsx…`) |
 | 5 — PROPER-cased Forename + Surname | `Excel.Proper` unit tests |
 | 6 — Fuzzy club match with organiser resolution | `ClubMatcher` unit tests + Preview flow |
 | 7 — Alphabetical by Surname then Forename | `Generate_ProducesXlsx…` asserts order |
