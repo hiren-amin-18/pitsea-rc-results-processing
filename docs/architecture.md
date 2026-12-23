@@ -83,29 +83,34 @@ pitsea-rc-results-processing/
 │   │   └── VolunteerStats/             # Index (US29)
 │   └── Program.cs                      # App bootstrap, DI, middleware, runtime backfills
 │
-├── RaceResults.UnitTests/              # xUnit unit tests (256 tests)
+├── RaceResults.UnitTests/              # xUnit unit tests
 │   ├── Helpers/
 │   │   ├── DbContextHelpers.cs         # In-memory SQLite factory
 │   │   └── FormFileHelpers.cs          # IFormFile test doubles (XLSX + CSV)
 │   ├── RaceResultsServiceTestBase.cs   # Base class with isolated DB per test
 │   ├── Race + uploads: UploadEntrantsTests, UploadFinishBibTests, UploadTimingsTests,
 │   │                   CollatedResultsTests, StatsAndTopTenTests, EditResultTests,
-│   │                   FinishStatusTests, RaceTimeTests, RaceStatisticsSummaryTests
+│   │                   FinishStatusTests, RaceTimeTests, RaceStatisticsSummaryTests,
+│   │                   BluebellResultsTests, OnlineRegistrationGeneratorTests
 │   ├── Events / season: EventManagementTests, EventArchivingTests, SeasonCalendarTests,
 │   │                    SeasonStatisticsTests, SeasonReviewTests
 │   ├── Identity / records: RunnerRegistryTests, CourseRecordTests
 │   ├── Exports + backup: PdfGenerationTests, CsvExportTests, DatabaseBackupServiceTests
 │   ├── Installer path: DatabasePathResolverTests
 │   ├── Champions: ChampionsOfChampionsServiceTests
-│   └── Volunteers: VolunteerRosterTests, VolunteerStatsTests, RosterAllocatorTests
+│   └── Volunteers: VolunteerRosterTests, VolunteerStatsTests, RosterAllocatorTests,
+│                   VolunteerRosterImportTests
 │
-├── RaceResults.IntegrationTests/       # xUnit integration tests (26 tests)
+├── RaceResults.IntegrationTests/       # xUnit integration tests
 │   ├── RaceResultsWebFactory.cs        # WebApplicationFactory with in-memory SQLite
 │   ├── MultipartHelpers.cs             # Multipart form builders for file uploads
 │   ├── HomeControllerTests.cs
 │   ├── EventsControllerTests.cs
 │   ├── UploadControllerTests.cs
-│   └── ResultsControllerTests.cs
+│   ├── ResultsControllerTests.cs
+│   ├── RunnersControllerTests.cs
+│   ├── PublicControllerTests.cs
+│   └── VolunteerRosterControllerTests.cs
 │
 ├── aidlc-docs/                         # AI-DLC plan + summary + audit artefacts per story
 │   ├── audit.md                        # Append-only audit log (one entry per story)
