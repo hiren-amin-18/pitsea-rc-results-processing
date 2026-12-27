@@ -5,7 +5,7 @@ Full capability list for the Pitsea RC Race Result Processor. See also [Domain C
 | Feature | Description |
 |---|---|
 | **Entrant upload** | Upload one or more `.xlsx` files (e.g. online registration + on-the-day) |
-| **Entrant validation** | Required fields checked; duplicate bib numbers rejected; duplicate names reported as a warning for review |
+| **Entrant validation** | Required fields checked; duplicate bib numbers rejected; duplicate names reported as a warning for review; rows with only a bib number (unused on-the-day numbers) are ignored and listed in a warning |
 | **Finish bib upload** | Upload a finish-position-to-bib `.xlsx` file; duplicate positions and bibs rejected |
 | **Unmatched bib flagging** | Bibs in the finish file with no matching entrant are warned at upload and highlighted on the Results page with a badge and warning banner |
 | **Timing upload** | Upload a timing file as `.csv` or `.xlsx`; zero-based positions auto-remapped; `STARTOFEVENT`/`ENDOFEVENT` device rows and the Virtual Volunteer gun-start row (position 0 with no duration) are ignored |

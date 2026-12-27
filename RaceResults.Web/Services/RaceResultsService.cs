@@ -292,6 +292,7 @@ public class RaceResultsService : IRaceResultsService
 
         var errors = new List<string>();
         var parsedEntrants = new List<Entrant>();
+        var ignoredBibs = new List<string>();
 
         // Resolve current event up-front so the parser can dispatch on EventType (US33).
         await using (var lookupDb = await _dbContextFactory.CreateDbContextAsync())
@@ -317,11 +318,11 @@ public class RaceResultsService : IRaceResultsService
                 await using var stream = file.OpenReadStream();
                 if (lookupEvent.EventType == EventType.Bluebell5)
                 {
-                    ParseEntrantsWorkbookBluebell(stream, file.FileName, parsedEntrants, errors);
+                    ParseEntrantsWorkbookBluebell(stream, file.FileName, parsedEntrants, ignoredBibs, errors);
                 }
                 else
                 {
-                    ParseEntrantsWorkbookCrownToCrown(stream, file.FileName, parsedEntrants, errors);
+                    ParseEntrantsWorkbookCrownToCrown(stream, file.FileName, parsedEntrants, ignoredBibs, errors);
                 }
             }
         }
@@ -342,6 +343,12 @@ public class RaceResultsService : IRaceResultsService
         {
             _logger.LogWarning("UploadEntrants validation failed: {Errors}", string.Join("; ", errors));
             return OperationResult.Fail(errors);
+        }
+
+        // Uploading replaces the event's data, so don't let a sheet nobody has filled in wipe it.
+        if (parsedEntrants.Count == 0 && ignoredBibs.Count > 0)
+        {
+            return OperationResult.Fail(new[] { "No entrants found: every row has a bib number but no runner details." });
         }
 
         var deduped = parsedEntrants
@@ -390,6 +397,10 @@ public class RaceResultsService : IRaceResultsService
         if (duplicateNames.Count > 0)
         {
             result.Warnings.Add($"Duplicate entrant names detected (please verify): {string.Join(", ", duplicateNames)}");
+        }
+        if (ignoredBibs.Count > 0)
+        {
+            result.Warnings.Add($"Ignored {ignoredBibs.Count} row(s) with a bib number but no runner details: {string.Join(", ", ignoredBibs)}");
         }
         result.Warnings.AddRange(runnerWarnings);
         return result;
@@ -1710,7 +1721,13 @@ public class RaceResultsService : IRaceResultsService
         return Normalize(gender).StartsWith("f", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void ParseEntrantsWorkbookCrownToCrown(Stream stream, string fileName, List<Entrant> entrants, List<string> errors)
+    /// <summary>
+    /// True when an entry row has a bib but no runner details. On-the-day sheets are pre-filled with bib numbers,
+    /// so these rows are not entries; if such a bib does finish, it shows in the results as unmatched (US04).
+    /// </summary>
+    private static bool IsUnusedBibRow(params string[] details) => details.All(string.IsNullOrWhiteSpace);
+
+    private static void ParseEntrantsWorkbookCrownToCrown(Stream stream, string fileName, List<Entrant> entrants, List<string> ignoredBibs, List<string> errors)
     {
         using var workbook = new XLWorkbook(stream);
         var sheet = workbook.Worksheets.First();
@@ -1751,13 +1768,18 @@ public class RaceResultsService : IRaceResultsService
             var gender = ReadCell(row, headerMap, new[] { "gender", "sex", "mf" });
             var ageRaw = ReadCell(row, headerMap, new[] { "age" });
 
-            // Only the bib is mandatory: it is the key used to match timing data. A bib-only entrant
-            // (blank name/gender) is allowed so runners with no registration record can still appear in
-            // the overall results. Blank name shows as "Unknown"; blank gender leaves them out of gendered
+            // The bib is mandatory: it is the key used to match timing data. Name and gender may be blank
+            // individually: a blank name shows as "Unknown", and a blank gender leaves the runner out of gendered
             // categories until an organiser fills it in via the edit form.
             if (string.IsNullOrWhiteSpace(bib))
             {
                 errors.Add($"{fileName} row {rowNumber}: bib is required.");
+                continue;
+            }
+
+            if (IsUnusedBibRow(name, club, gender, ageRaw))
+            {
+                ignoredBibs.Add(bib.Trim());
                 continue;
             }
 
@@ -1789,7 +1811,7 @@ public class RaceResultsService : IRaceResultsService
     /// threshold for their gender (M40+, F35+) and is awarded <c>IsVet = true</c>. Any other value
     /// (e.g. <c>Male U18</c>) is rejected with a row-specific error.
     /// </summary>
-    private static void ParseEntrantsWorkbookBluebell(Stream stream, string fileName, List<Entrant> entrants, List<string> errors)
+    private static void ParseEntrantsWorkbookBluebell(Stream stream, string fileName, List<Entrant> entrants, List<string> ignoredBibs, List<string> errors)
     {
         using var workbook = new XLWorkbook(stream);
         var sheet = workbook.Worksheets.First();
@@ -1830,11 +1852,16 @@ public class RaceResultsService : IRaceResultsService
             var gender = ReadCell(row, headerMap, new[] { "gender", "sex", "mf" });
             var ageRaw = ReadCell(row, headerMap, new[] { "age" });
 
-            // Only the bib is mandatory (see Crown to Crown parser): a bib-only entrant is allowed so a
-            // runner with no registration record still appears in the overall results.
+            // The bib is mandatory; name and gender may be blank individually (see Crown to Crown parser).
             if (string.IsNullOrWhiteSpace(bib))
             {
                 errors.Add($"{fileName} row {rowNumber}: bib is required.");
+                continue;
+            }
+
+            if (IsUnusedBibRow(name, club, gender, ageRaw))
+            {
+                ignoredBibs.Add(bib.Trim());
                 continue;
             }
 

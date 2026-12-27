@@ -1,4 +1,5 @@
 using RaceResults.UnitTests.Helpers;
+using RaceResults.Web.Models;
 
 namespace RaceResults.UnitTests;
 
@@ -119,19 +120,70 @@ public class UploadEntrantsTests : RaceResultsServiceTestBase
         Assert.Equal(1, Service.GetStatusCounts().EntrantCount);
     }
 
-    [Fact]
-    public async Task BibOnlyEntrant_BlankNameAndGender_IsLoaded()
+    [Theory]
+    [InlineData(EventType.CrownToCrown)]
+    [InlineData(EventType.Bluebell5)]
+    public async Task BibOnlyRows_AreIgnoredAndReported(EventType eventType)
     {
+        Service.CreateEvent(new CreateEventInput
+        {
+            EventName = "Test event",
+            EventDate = new DateTime(2026, 5, 17),
+            EventType = eventType
+        });
         var file = FormFileHelpers.CreateXlsx("entrants.xlsx",
         [
             EntrantHeader,
-            ["214", "", "", "", ""],  // only the bib is present
+            ["213", "Alice Smith", "Club A", "Female", ""],
+            ["214", "", "", "", ""],
+            ["215", " ", "", "", ""],
         ]);
 
         var result = await Service.UploadEntrantsAsync([file]);
 
         Assert.True(result.Success);
         Assert.Equal(1, Service.GetStatusCounts().EntrantCount);
+        Assert.Contains(result.Warnings, w => w.Contains("Ignored 2 row(s)") && w.Contains("214, 215"));
+    }
+
+    [Fact]
+    public async Task OnlyBibOnlyRows_FailsAndKeepsExistingData()
+    {
+        await SeedFullRace();
+        var before = Service.GetStatusCounts();
+
+        var result = await Service.UploadEntrantsAsync([FormFileHelpers.CreateXlsx("blank.xlsx",
+        [
+            EntrantHeader,
+            ["214", "", "", "", ""],
+        ])]);
+
+        Assert.False(result.Success);
+        Assert.Equal(before, Service.GetStatusCounts());
+    }
+
+    [Fact]
+    public async Task IgnoredBibThatFinishes_KeepsPositionAsUnmatched()
+    {
+        await Service.UploadEntrantsAsync([FormFileHelpers.CreateXlsx("e.xlsx",
+        [
+            EntrantHeader,
+            ["213", "Alice Smith", "Club A", "Female", ""],
+            ["214", "", "", "", ""],
+        ])]);
+        var finish = await Service.UploadFinishBibAsync(FormFileHelpers.CreateXlsx("fb.xlsx",
+        [
+            ["Position", "Bib"],
+            ["1", "214"],
+            ["2", "213"],
+        ]));
+
+        Assert.Contains(finish.Warnings, w => w.Contains("214"));
+        var results = Service.GetCollatedResults();
+        Assert.Equal(2, results.Count);
+        Assert.True(results[0].IsUnmatched);
+        Assert.Equal("Alice Smith", results[1].Name);
+        Assert.Equal(2, results[1].DisplayPosition);
     }
 
     [Fact]
@@ -155,7 +207,7 @@ public class UploadEntrantsTests : RaceResultsServiceTestBase
         await Service.UploadEntrantsAsync([FormFileHelpers.CreateXlsx("e.xlsx",
         [
             EntrantHeader,
-            ["214", "", "", "", ""],  // bib-only entrant
+            ["214", "", "Club A", "Male", ""],  // no name
         ])]);
         await Service.UploadFinishBibAsync(FormFileHelpers.CreateXlsx("fb.xlsx",
         [
@@ -177,7 +229,7 @@ public class UploadEntrantsTests : RaceResultsServiceTestBase
         var file = FormFileHelpers.CreateXlsx("entrants.xlsx",
         [
             EntrantHeader,
-            ["214", "", "", "", ""],  // bib-only entrant, no gender
+            ["214", "Alice Smith", "", "", ""],  // no gender
         ]);
 
         await Service.UploadEntrantsAsync([file]);
