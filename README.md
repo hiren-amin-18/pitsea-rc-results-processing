@@ -58,9 +58,9 @@ dotnet test .\pitsea-rc-results-processing.slnx --collect:"XPlat Code Coverage"
 
 | Project | Tests | Approach |
 |---|---|---|
-| `RaceResults.UnitTests` | 313 | Services tested against isolated SQLite DBs per test |
+| `RaceResults.UnitTests` | 316 | Services tested against isolated SQLite DBs per test |
 | `RaceResults.IntegrationTests` | 27 | Full HTTP stack via `WebApplicationFactory<Program>` with in-memory SQLite |
-| **Total** | **340** | |
+| **Total** | **343** | |
 
 ## Technology Stack
 
